@@ -1,0 +1,46 @@
+<idea-plugin>
+    <id>com.jassist</id>
+    <name>Jassist</name>
+    <vendor>jassist</vendor>
+
+    <description><![CDATA[
+        <p>Jassist 是一个 IntelliJ IDEA 辅助插件。</p>
+        <p>在 Java 文件的编辑器右键菜单中提供 <b>jassist</b>、
+        <b>jassist: 生成访问器</b> 与 <b>jassist: 添加日志变量</b> 三个入口。</p>
+        <p>可在 <b>Settings &gt; Tools &gt; Jassist</b> 配置是否为生成代码添加
+        <b>@Generated</b> 注解，以及日志变量的静态性、类型和变量名。</p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.java</depends>
+
+    <actions>
+        <action id="com.jassist.action.JassistAction"
+                class="com.jassist.action.JassistAction"
+                text="jassist"
+                description="显示 Jassist 欢迎窗口">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.jassist.action.GenerateAccessorsAction"
+                class="com.jassist.action.GenerateAccessorsAction"
+                text="jassist: 生成访问器"
+                description="为当前 POJO 类的字段生成或刷新 getter/setter">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.jassist.action.AddLoggerAction"
+                class="com.jassist.action.AddLoggerAction"
+                text="jassist: 添加日志变量"
+                description="为当前类添加 final 日志变量">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+    </actions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <projectConfigurable
+                parentId="tools"
+                instance="com.jassist.settings.JassistConfigurable"
+                id="com.jassist.settings"
+                displayName="Jassist"
+                nonDefaultProject="true"/>
+    </extensions>
+</idea-plugin>
