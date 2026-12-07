@@ -4,6 +4,7 @@ import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.options.ConfigurationException;
 import com.intellij.openapi.project.Project;
 import com.intellij.ui.JBColor;
+import com.intellij.ui.TitledSeparator;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBTextField;
@@ -15,6 +16,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import javax.swing.ButtonGroup;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
@@ -76,9 +78,11 @@ public class JassistConfigurable implements Configurable {
         ButtonGroup loggerGroup = new ButtonGroup();
         this.loggerGroup = loggerGroup;
         FormBuilder builder = FormBuilder.createFormBuilder()
+                .addComponent(new TitledSeparator("生成访问器"))
                 .addComponent(addGeneratedAnnotationCheckBox)
                 .addComponent(annotationHint)
-                .addComponent(new JBLabel("<html><b>日志变量</b></html>"))
+                .addVerticalGap(8)
+                .addComponent(new TitledSeparator("日志变量"))
                 .addComponent(staticLoggerCheckBox)
                 .addLabeledComponent("变量名：", variableNameField)
                 .addComponent(variableNameHint);
@@ -112,6 +116,14 @@ public class JassistConfigurable implements Configurable {
         availabilityLabel = new JBLabel();
         availabilityLabel.setForeground(JBColor.RED);
         builder.addComponent(availabilityLabel);
+
+        JButton restoreDefaultsButton = new JButton("恢复默认值");
+        restoreDefaultsButton.setToolTipText("将本页配置恢复为默认值，点击“应用”或“确定”后生效");
+        restoreDefaultsButton.addActionListener(e -> restoreDefaults());
+        JPanel actionsPanel = new JPanel(new BorderLayout());
+        actionsPanel.add(restoreDefaultsButton, BorderLayout.EAST);
+        builder.addComponent(actionsPanel);
+
         builder.addComponentFillVertically(new JPanel(), 0);
 
         JPanel panel = builder.getPanel();
@@ -196,6 +208,45 @@ public class JassistConfigurable implements Configurable {
         loggerGroup = null;
         customTypeRadio = null;
         customTypeField = null;
+    }
+
+    /**
+     * 把设置页控件恢复为默认值。仅修改界面，需用户点击“应用”或“确定”后才持久化。
+     */
+    private void restoreDefaults() {
+        if (addGeneratedAnnotationCheckBox != null) {
+            addGeneratedAnnotationCheckBox.setSelected(true);
+        }
+        if (staticLoggerCheckBox != null) {
+            staticLoggerCheckBox.setSelected(true);
+        }
+        if (variableNameField != null) {
+            variableNameField.setText("");
+        }
+        if (customTypeField != null) {
+            customTypeField.setText("");
+        }
+
+        updateAvailableTypes();
+        selectDefaultLoggerType();
+        updateVariableNameHint();
+        updateCustomTypeState();
+        updateAvailabilityLabel();
+    }
+
+    private void selectDefaultLoggerType() {
+        LoggerSupport.BuiltInType defaultType = findBuiltIn(JassistSettings.DEFAULT_LOGGER_TYPE);
+        if (defaultType != null) {
+            JRadioButton defaultButton = loggerTypeButtons.get(defaultType);
+            if (defaultButton != null && defaultButton.isEnabled()) {
+                defaultButton.setSelected(true);
+                if (customTypeField != null) {
+                    customTypeField.setText("");
+                }
+                return;
+            }
+        }
+        selectFirstAvailableBuiltIn();
     }
 
     private void updateAvailableTypes() {

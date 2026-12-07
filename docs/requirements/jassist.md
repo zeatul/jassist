@@ -3,10 +3,10 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | REQ-DOC-001 |
-| 版本 | v1.3 |
+| 版本 | v1.5 |
 | 状态 | 已实现 |
 | 作者 | jassist |
-| 更新日期 | 2026-12-04 |
+| 更新日期 | 2026-12-06 |
 | 关联需求 | 无 |
 
 ## 1. 背景与问题
@@ -15,7 +15,7 @@
 
 在此基础上，为 POJO 类增加访问器生成能力：用户定义或修改字段后，通过右键菜单同步生成、更新或删除 getter/setter，减少重复的样板代码。
 
-生成代码需要可追踪：新增项目级开关，启用后为生成的 accessor 添加官方 `@Generated` 注解，并在刷新时优先按注解识别生成代码；未启用或未加注解时，继续使用方法结构判断。
+生成代码需要可追踪：新增项目级开关（默认启用），启用后为生成的 accessor 添加官方 `@Generated` 注解，并在刷新时优先按注解识别生成代码；未启用或未加注解时，继续使用方法结构判断。
 
 另外新增“添加日志变量”入口：为当前类生成 `private final` 日志字段，支持静态/实例、多种日志框架、自定义类型和变量名，并根据项目依赖过滤不可用类型。
 
@@ -29,7 +29,7 @@
 - 插件兼容 IntelliJ IDEA 2022.3 及以上版本。
 - 在 Java POJO 类的右键菜单中提供 `jassist: 生成访问器` 入口。
 - 根据当前类字段自动生成、刷新和清理 getter/setter，并保留已有方法体。
-- 提供项目级注解开关，启用后生成代码带 `@Generated("jassist")`，并按注解优先识别生成代码。
+- 提供项目级注解开关（默认启用），启用后生成代码带 `@Generated("jassist")`，并按注解优先识别生成代码。
 - 在 Java 类右键菜单中提供 `jassist: 添加日志变量`，按配置生成 `private final` 日志字段。
 - 日志类型、静态性、变量名可配置，并根据项目依赖过滤不可用类型。
 
@@ -59,7 +59,7 @@
 | IDEA 用户 | 在 POJO 类中右键，点击 `jassist: 生成访问器` | 为当前类字段生成 getter/setter |
 | IDEA 用户 | 修改字段类型或名称后再次点击 | 更新或重建对应的 accessor |
 | IDEA 用户 | 删除字段后再次点击 | 删除对应的失效 accessor |
-| IDEA 用户 | 在设置中启用注解模式后生成访问器 | 生成方法带 `@Generated("jassist")` |
+| IDEA 用户 | 默认配置下生成访问器 | 生成方法带 `@Generated("jassist")` |
 | IDEA 用户 | 再次点击菜单刷新带注解的代码 | 按注解优先识别、更新或删除 |
 | IDEA 用户 | 关闭注解模式 | 不新增注解，按方法结构识别 |
 | IDEA 用户 | 在 Java 类中点击添加日志变量 | 生成 `private final` 日志字段 |
@@ -189,10 +189,12 @@
 ### REQ-012 生成代码注解标记与识别
 
 - 优先级：高
-- 描述：提供项目级开关，启用后为生成代码添加官方 `@Generated` 注解，并在刷新时优先使用注解识别生成代码；未启用或没有注解时回退到方法结构判断。
+- 描述：提供项目级开关（默认启用），启用后为生成代码添加官方 `@Generated` 注解，并在刷新时优先使用注解识别生成代码；未启用或没有注解时回退到方法结构判断。
 - 验收标准：
-  - [ ] 配置项位于 `Settings > Tools > Jassist`，默认关闭。
+  - [ ] 配置项位于 `Settings > Tools > Jassist` 的「生成访问器」区块，默认开启。
+  - [ ] 设置页分为「生成访问器」和「日志变量」两个独立区块，注解开关属于「生成访问器」区块。
   - [ ] 开关状态保存在项目级 `.idea/jassist.xml`，重新打开项目后保持；不同项目互不影响。
+  - [ ] 已有 `.idea/jassist.xml` 且显式保存为关闭的项目，升级后仍保持关闭，不被默认值覆盖。
   - [ ] 开启后，新生成的 getter/setter 带 `@Generated("jassist")`，并自动添加/缩短 import。
   - [ ] 语言级别为 Java 8 及以下时使用 `javax.annotation.Generated`。
   - [ ] 语言级别为 Java 9 及以上时使用 `javax.annotation.processing.Generated`。
@@ -228,6 +230,18 @@
   - [ ] 日志配置保存在项目级 `.idea/jassist.xml`，重新打开项目后保持。
   - [ ] 类型可用性检查为轻量 PSI 类解析，不进行项目级全量扫描；若性能不可接受可降级。
 
+### REQ-014 设置页恢复默认值
+
+- 优先级：中
+- 描述：在 `Settings > Tools > Jassist` 提供“恢复默认值”按钮，将同一设置页内的两个区块恢复为默认配置。
+- 验收标准：
+  - [ ] 设置页底部显示“恢复默认值”按钮。
+  - [ ] 点击后，「生成访问器」区块的注解开关恢复为开启。
+  - [ ] 点击后，「日志变量」区块恢复为：静态开启、变量名为空、日志类型为默认优先级最高的可用类型（SLF4J 可用时为 SLF4J），自定义类型输入清空。
+  - [ ] 点击按钮只修改界面，不立即持久化；点击“应用”或“确定”后才写入 `.idea/jassist.xml`。
+  - [ ] 点击“取消”不改变已保存配置。
+  - [ ] 恢复后再次打开设置页，显示默认配置。
+
 ## 5. 非功能需求
 
 | 类别 | 要求 | 验证方式 |
@@ -238,7 +252,7 @@
 | 日志类型检查 | 仅解析候选日志类型/工厂类，不做项目级全量扫描 | 大项目右键观察菜单响应 |
 | 正确性 | 刷新后 accessor 与字段类型、final/static 状态和注释保持一致 | 执行访问器单元测试与手动回归 |
 | 配置持久化 | 注解开关保存在项目级 `.idea/jassist.xml`，跨项目隔离 | 重启 IDE 后检查配置 |
-| 向后兼容 | 默认关闭注解模式，旧代码继续按结构识别 | 关闭开关执行全量测试 |
+| 向后兼容 | 注解模式默认开启；关闭后旧代码继续按结构识别，已保存的关闭配置不被覆盖 | 关闭开关执行全量测试；升级已有项目验证配置保持 |
 | 可撤销 | 一次生成/刷新对应一个撤销步骤 | 点击菜单后按一次 Ctrl+Z 验证 |
 | 稳定性 | 无项目、无文件、非 Java 文件等场景下不抛异常 | 边界场景手动验证 |
 | 网络 | 插件运行时不访问网络 | 断网后验证菜单与窗口 |
@@ -269,13 +283,17 @@
 ### 6.3 设置项
 
 - 入口：`Settings > Tools > Jassist`。
-- 配置项：`为生成的代码添加 @Generated 注解，并使用注解识别生成代码`。
-- 默认值：关闭。
+- 页面结构：同一设置页内分为两个独立区块：
+  - `生成访问器`：注解开关。
+  - `日志变量`：静态性、变量名、日志类型和自定义类型。
+- 操作：页面底部提供“恢复默认值”按钮，作用于上述两个区块；点击后仅更新界面，需再点击“应用”或“确定”才持久化。
+- 注解配置项：`为生成的代码添加 @Generated 注解，并使用注解识别生成代码`。
+- 默认值：开启。
 - 开启后的注解选择：
   - Java 8 及以下：`javax.annotation.Generated`
   - Java 9 及以上：`javax.annotation.processing.Generated`
 - 关闭后的行为：不添加新注解，使用方法结构识别生成代码。
-- 持久化：项目级 `.idea/jassist.xml`。
+- 持久化：项目级 `.idea/jassist.xml`；已保存的显式配置优先于默认值。
 
 ### 6.4 日志变量
 
@@ -355,7 +373,9 @@
 - [ ] 字段注释复制到 getter/setter
 - [ ] 自定义方法体在刷新后保持不变
 - [ ] 字段类型变化后签名更新，字段删除/改名后失效 accessor 被清理
-- [ ] 注解开关默认关闭，位置在 `Settings > Tools > Jassist`
+- [ ] 注解开关默认开启，位置在 `Settings > Tools > Jassist` 的「生成访问器」区块
+- [ ] 设置页在同一页面内分为「生成访问器」和「日志变量」两个区块
+- [ ] 设置页底部提供「恢复默认值」按钮，恢复后点击应用/确定生效，取消不改变已保存配置
 - [ ] 开启后生成的 accessor 带 `@Generated("jassist")`
 - [ ] Java 8 使用 `javax.annotation.Generated`，Java 9+ 使用 `javax.annotation.processing.Generated`
 - [ ] 注解优先：带注解的复杂 accessor 能被正确更新/删除
@@ -386,7 +406,7 @@
 | 基本类型 boolean 的 getter 前缀 | 影响生成的 API 风格 | | 当前使用 `is`，其余使用 `get` |
 | 已删除字段的复杂 accessor 如何处理 | 影响删除范围与代码安全 | | 注解模式下删除；非注解模式仅删除可确定归属的方法 |
 | 生成的 accessor 可见性 | 影响类 API | | 当前为 `public` |
-| 注解开关默认状态 | 影响现有用户行为 | | 默认关闭 |
+| 注解开关默认状态 | 影响现有用户行为 | | 默认开启 |
 | 注解开关作用范围 | 影响配置共享方式 | | 项目级，存 `.idea/jassist.xml` |
 | 注解 value | 影响生成代码识别 | | 固定 `jassist` |
 | 复杂手写 accessor 是否补注解 | 影响误标风险 | | 不补，仅标记新生成或标准方法体 |
@@ -406,6 +426,8 @@
 | v1.1.1 | 2026-12-05 | 修复 update 在 EDT 读取 PSI 导致访问器菜单不显示 | jassist |
 | v1.2 | 2026-12-05 | 新增 REQ-012：生成代码注解标记、项目级开关与注解优先识别 | jassist |
 | v1.3 | 2026-12-05 | 新增 REQ-013：日志变量生成、类型配置与依赖可用性过滤 | jassist |
+| v1.4 | 2026-12-06 | `@Generated` 注解模式改为默认开启；设置页拆分为「生成访问器」「日志变量」两个区块 | jassist |
+| v1.5 | 2026-12-06 | 新增 REQ-014：设置页「恢复默认值」按钮 | jassist |
 
 ## 附录 A：当前实现对照
 
@@ -419,6 +441,7 @@
 | REQ-007、REQ-011 | `src/main/java/com/jassist/action/GenerateAccessorsAction.java` |
 | REQ-008、REQ-009、REQ-010 | `src/main/java/com/jassist/accessor/AccessorGenerator.java` |
 | REQ-012 配置 | `src/main/java/com/jassist/settings/JassistSettings.java`、`JassistConfigurable.java` |
+| REQ-014 恢复默认值 | `src/main/java/com/jassist/settings/JassistConfigurable.java` |
 | REQ-012 注解标记/识别 | `src/main/java/com/jassist/generated/GeneratedCodeSupport.java` |
 | REQ-013 日志菜单 | `src/main/java/com/jassist/action/AddLoggerAction.java` |
 | REQ-013 日志生成 | `src/main/java/com/jassist/logger/LoggerSupport.java` |

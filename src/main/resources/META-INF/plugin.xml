@@ -8,7 +8,7 @@
         <p>在 Java 文件的编辑器右键菜单中提供 <b>jassist</b>、
         <b>jassist: 生成访问器</b> 与 <b>jassist: 添加日志变量</b> 三个入口。</p>
         <p>可在 <b>Settings &gt; Tools &gt; Jassist</b> 配置是否为生成代码添加
-        <b>@Generated</b> 注解，以及日志变量的静态性、类型和变量名。</p>
+        <b>@Generated</b> 注解（默认开启），以及日志变量的静态性、类型和变量名。</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

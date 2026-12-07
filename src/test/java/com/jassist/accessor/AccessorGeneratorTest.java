@@ -17,12 +17,16 @@ import com.intellij.psi.PsiType;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.testFramework.EdtTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import com.intellij.util.ui.UIUtil;
 import com.jassist.action.AddLoggerAction;
 import com.jassist.action.GenerateAccessorsAction;
 import com.jassist.generated.GeneratedCodeSupport;
 import com.jassist.logger.LoggerSupport;
 import com.jassist.settings.JassistConfigurable;
 import com.jassist.settings.JassistSettings;
+
+import javax.swing.JButton;
+import javax.swing.JComponent;
 
 public class AccessorGeneratorTest extends BasePlatformTestCase {
 
@@ -355,7 +359,10 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
                 .contains("import javax.annotation.Generated;"));
     }
 
-    public void testAnnotationModeDisabledByDefault() {
+    public void testAnnotationModeCanBeDisabled() {
+        LanguageLevelProjectExtension.getInstance(getProject()).setLanguageLevel(LanguageLevel.JDK_11);
+        ensureAnnotationClass(GeneratedCodeSupport.JDK9_ANNOTATION);
+        JassistSettings.getInstance(getProject()).setAddGeneratedAnnotation(false);
         PsiClass psiClass = configureClass("public class User {\n"
                 + "    private String name;\n"
                 + "}\n");
@@ -447,13 +454,42 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
 
     public void testSettingsConfigurableCanBeCreated() throws Exception {
         JassistSettings settings = JassistSettings.getInstance(getProject());
-        assertFalse(settings.isAddGeneratedAnnotation());
+        assertTrue(settings.isAddGeneratedAnnotation());
 
         JassistConfigurable configurable = new JassistConfigurable(getProject());
         assertNotNull(configurable.createComponent());
         configurable.reset();
         configurable.apply();
+        assertTrue(settings.isAddGeneratedAnnotation());
+        configurable.disposeUIResources();
+    }
+
+    public void testRestoreDefaultsButtonResetsConfig() throws Exception {
+        ensureSlf4j();
+        JassistSettings settings = JassistSettings.getInstance(getProject());
+        settings.setAddGeneratedAnnotation(false);
+        settings.setStaticLogger(false);
+        settings.setLoggerVariableName("customLog");
+
+        JassistConfigurable configurable = new JassistConfigurable(getProject());
+        JComponent component = configurable.createComponent();
+        configurable.reset();
+
+        JButton restoreButton = UIUtil.findComponentOfType(component, JButton.class);
+        assertNotNull(restoreButton);
+        restoreButton.doClick();
+
+        // 恢复默认值只改界面，未点击应用/确定前不持久化
         assertFalse(settings.isAddGeneratedAnnotation());
+        assertFalse(settings.isStaticLogger());
+        assertEquals("customLog", settings.getLoggerVariableName());
+
+        configurable.apply();
+
+        assertTrue(settings.isAddGeneratedAnnotation());
+        assertTrue(settings.isStaticLogger());
+        assertEquals("", settings.getLoggerVariableName());
+        assertEquals(JassistSettings.DEFAULT_LOGGER_TYPE, settings.getLoggerType());
         configurable.disposeUIResources();
     }
 
@@ -728,7 +764,7 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
     protected void tearDown() throws Exception {
         try {
             JassistSettings settings = JassistSettings.getInstance(getProject());
-            settings.setAddGeneratedAnnotation(false);
+            settings.setAddGeneratedAnnotation(true);
             settings.setStaticLogger(true);
             settings.setLoggerType(JassistSettings.DEFAULT_LOGGER_TYPE);
             settings.setLoggerVariableName("");

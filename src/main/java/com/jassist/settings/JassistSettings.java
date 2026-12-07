@@ -20,7 +20,7 @@ public final class JassistSettings implements PersistentStateComponent<JassistSe
         /**
          * 是否为生成的代码添加 @Generated 注解，并使用注解识别生成代码。
          */
-        public boolean addGeneratedAnnotation = false;
+        public boolean addGeneratedAnnotation = true;
 
         /**
          * 日志变量是否为 static。

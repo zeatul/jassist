@@ -10,7 +10,7 @@
   - 基本类型 `boolean` 使用 `is` 前缀，其余使用 `get`。
   - 字段注释（Javadoc、行注释、块注释）会同步到 accessor。
   - 刷新时更新签名、删除失效 accessor，并保留已有方法体。
-  - 可选注解模式：生成代码带 `@Generated("jassist")`，刷新时注解优先、无注解回退结构判断；Java 8 用 `javax.annotation.Generated`，Java 9+ 用 `javax.annotation.processing.Generated`。
+  - 注解模式默认开启：生成代码带 `@Generated("jassist")`，刷新时注解优先、无注解回退结构判断；Java 8 用 `javax.annotation.Generated`，Java 9+ 用 `javax.annotation.processing.Generated`。
 - **jassist: 添加日志变量**：为当前类生成 `private final` 日志字段。
   - `static` 可配置，默认静态。
   - 默认变量名：静态 `LOG`，实例 `log`，可自定义。
@@ -53,11 +53,13 @@
 
 ## 设置
 
-`Settings > Tools > Jassist`：
+`Settings > Tools > Jassist`，页面分为「生成访问器」和「日志变量」两个区块：
 
-- `为生成的代码添加 @Generated 注解，并使用注解识别生成代码`，默认关闭。
+- `为生成的代码添加 @Generated 注解，并使用注解识别生成代码`，默认开启。
 - 开关保存在项目级 `.idea/jassist.xml`。
 - 开启后，新生成/刷新的标准 accessor 会带 `@Generated("jassist")`，刷新时优先按注解识别；没有注解时仍按方法结构判断。
+- 关闭后，不新增注解，回退到方法结构识别。
+- 页面底部提供「恢复默认值」按钮，恢复两个区块的默认配置；点击“应用”或“确定”后生效。
 - 日志变量设置：
   - `static 日志变量`，默认开启。
   - 变量名，留空时使用 `LOG`（静态）或 `log`（实例）。
