@@ -6,9 +6,10 @@
     <description><![CDATA[
         <p>Jassist 是一个 IntelliJ IDEA 辅助插件。</p>
         <p>在 Java 文件的编辑器右键菜单中提供 <b>jassist</b>、
-        <b>jassist: 生成访问器</b> 与 <b>jassist: 添加日志变量</b> 三个入口。</p>
+        <b>jassist: 生成访问器</b>、<b>jassist: 添加日志变量</b> 与
+        <b>jassist: 生成构造器</b> 入口。</p>
         <p>可在 <b>Settings &gt; Tools &gt; Jassist</b> 配置是否为生成代码添加
-        <b>@Generated</b> 注解（默认开启），以及日志变量的静态性、类型和变量名。</p>
+        <b>@Generated</b> 注解、日志变量，以及构造器空值检查。</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
@@ -31,6 +32,12 @@
                 class="com.jassist.action.AddLoggerAction"
                 text="jassist: 添加日志变量"
                 description="为当前类添加 final 日志变量">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.jassist.action.AddConstructorAction"
+                class="com.jassist.action.AddConstructorAction"
+                text="jassist: 生成构造器"
+                description="为当前类的必需字段生成或刷新构造器">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
     </actions>

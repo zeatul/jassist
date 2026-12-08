@@ -44,6 +44,7 @@ public class JassistConfigurable implements Configurable {
     private ButtonGroup loggerGroup;
     private JRadioButton customTypeRadio;
     private JBTextField customTypeField;
+    private JBCheckBox constructorNullCheckCheckBox;
 
     public JassistConfigurable(@NotNull Project project) {
         this.project = project;
@@ -117,6 +118,15 @@ public class JassistConfigurable implements Configurable {
         availabilityLabel.setForeground(JBColor.RED);
         builder.addComponent(availabilityLabel);
 
+        constructorNullCheckCheckBox = new JBCheckBox(
+                "为带非空注解的字段生成空值检查（Objects.requireNonNull）");
+        builder.addVerticalGap(8)
+                .addComponent(new TitledSeparator("构造器"))
+                .addComponent(constructorNullCheckCheckBox)
+                .addComponent(new JBLabel(
+                        "<html>仅生成必需字段构造器：final 且无初始值的字段，以及带非空注解且无初始值的字段。<br>"
+                                + "参数顺序保留已有构造器，新字段追加到末尾。</html>"));
+
         JButton restoreDefaultsButton = new JButton("恢复默认值");
         restoreDefaultsButton.setToolTipText("将本页配置恢复为默认值，点击“应用”或“确定”后生效");
         restoreDefaultsButton.addActionListener(e -> restoreDefaults());
@@ -146,6 +156,10 @@ public class JassistConfigurable implements Configurable {
                 && !normalize(variableNameField.getText()).equals(normalize(settings.getLoggerVariableName()))) {
             return true;
         }
+        if (constructorNullCheckCheckBox != null
+                && constructorNullCheckCheckBox.isSelected() != settings.isConstructorNullCheck()) {
+            return true;
+        }
         return !Objects.equals(selectedLoggerType(), settings.getLoggerType());
     }
 
@@ -160,6 +174,9 @@ public class JassistConfigurable implements Configurable {
         }
         if (variableNameField != null) {
             settings.setLoggerVariableName(normalize(variableNameField.getText()));
+        }
+        if (constructorNullCheckCheckBox != null) {
+            settings.setConstructorNullCheck(constructorNullCheckCheckBox.isSelected());
         }
         String selectedType = selectedLoggerType();
         if (!selectedType.isBlank()) {
@@ -178,6 +195,9 @@ public class JassistConfigurable implements Configurable {
         }
         if (variableNameField != null) {
             variableNameField.setText(settings.getLoggerVariableName());
+        }
+        if (constructorNullCheckCheckBox != null) {
+            constructorNullCheckCheckBox.setSelected(settings.isConstructorNullCheck());
         }
 
         updateAvailableTypes();
@@ -208,6 +228,7 @@ public class JassistConfigurable implements Configurable {
         loggerGroup = null;
         customTypeRadio = null;
         customTypeField = null;
+        constructorNullCheckCheckBox = null;
     }
 
     /**
@@ -225,6 +246,9 @@ public class JassistConfigurable implements Configurable {
         }
         if (customTypeField != null) {
             customTypeField.setText("");
+        }
+        if (constructorNullCheckCheckBox != null) {
+            constructorNullCheckCheckBox.setSelected(true);
         }
 
         updateAvailableTypes();

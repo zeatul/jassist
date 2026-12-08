@@ -36,6 +36,11 @@ public final class JassistSettings implements PersistentStateComponent<JassistSe
          * 自定义日志变量名；为空时使用 LOG / log。
          */
         public String loggerVariableName = "";
+
+        /**
+         * 构造器是否为 @NonNull 字段生成空值检查。
+         */
+        public boolean constructorNullCheck = true;
     }
 
     private State state = new State();
@@ -76,6 +81,14 @@ public final class JassistSettings implements PersistentStateComponent<JassistSe
 
     public void setLoggerVariableName(@NotNull String value) {
         state.loggerVariableName = value;
+    }
+
+    public boolean isConstructorNullCheck() {
+        return state.constructorNullCheck;
+    }
+
+    public void setConstructorNullCheck(boolean value) {
+        state.constructorNullCheck = value;
     }
 
     @Override

@@ -16,6 +16,13 @@
   - 默认变量名：静态 `LOG`，实例 `log`，可自定义。
   - 支持 SLF4J、Log4j2、Log4j 1.x、Commons Logging、JUL、JBoss Logging，也可输入自定义 qualified name。
   - 根据项目 classpath 过滤不可用类型；全部不可用时菜单置灰。
+- **jassist: 生成构造器**：为必需字段生成或刷新构造器。
+  - 必需字段：非 `static`、无初始值，且为 `final` 或带非空注解。
+  - 保留已有参数顺序，新字段追加到末尾。
+  - 支持常见非空注解，引用类型默认生成 `Objects.requireNonNull` 空值检查。
+  - 复杂构造器方法体保留，只同步参数和明确赋值。
+  - 父类无无参构造器时，唯一匹配自动生成 `super(...)`，否则提示。
+  - 构造器签名变化且存在调用点时提示用户。
 
 ## 环境要求
 
@@ -36,7 +43,7 @@
 ./gradlew test
 ```
 
-访问器生成逻辑包含单元测试，覆盖生成、刷新、删除、注释同步、方法体保留、注解标记与注解优先识别，以及日志变量生成、类型选择和重复添加保护。
+访问器生成逻辑包含单元测试，覆盖生成、刷新、删除、注释同步、方法体保留、注解标记与注解优先识别、日志变量生成、类型选择、重复添加保护，以及构造器生成、参数顺序、空值检查、父类构造器和调用点提示。
 
 ## 在 IDE 中调试
 
@@ -53,19 +60,21 @@
 
 ## 设置
 
-`Settings > Tools > Jassist`，页面分为「生成访问器」和「日志变量」两个区块：
+`Settings > Tools > Jassist`，页面分为「生成访问器」「日志变量」和「构造器」三个区块：
 
 - `为生成的代码添加 @Generated 注解，并使用注解识别生成代码`，默认开启。
 - 开关保存在项目级 `.idea/jassist.xml`。
 - 开启后，新生成/刷新的标准 accessor 会带 `@Generated("jassist")`，刷新时优先按注解识别；没有注解时仍按方法结构判断。
 - 关闭后，不新增注解，回退到方法结构识别。
-- 页面底部提供「恢复默认值」按钮，恢复两个区块的默认配置；点击“应用”或“确定”后生效。
+- 页面底部提供「恢复默认值」按钮，恢复三个区块的默认配置；点击“应用”或“确定”后生效。
 - 日志变量设置：
   - `static 日志变量`，默认开启。
   - 变量名，留空时使用 `LOG`（静态）或 `log`（实例）。
   - 日志类型单选，项目缺少依赖的类型会置灰。
   - 支持输入自定义 qualified name。
   - 默认日志类型为 SLF4J，不可用时按优先级回退。
+- 构造器设置：
+  - `为带非空注解的字段生成空值检查（Objects.requireNonNull）`，默认开启。
 
 ## 项目结构
 
@@ -75,13 +84,16 @@ gradle.properties                                  插件与目标 IDE 版本配
 src/main/java/com/jassist/action/JassistAction.java 欢迎窗口菜单动作
 src/main/java/com/jassist/action/GenerateAccessorsAction.java 生成访问器菜单动作
 src/main/java/com/jassist/action/AddLoggerAction.java        添加日志变量菜单动作
+src/main/java/com/jassist/action/AddConstructorAction.java   生成构造器菜单动作
 src/main/java/com/jassist/accessor/AccessorGenerator.java     访问器生成与刷新逻辑
+src/main/java/com/jassist/constructor/ConstructorGenerator.java 构造器生成与刷新逻辑
 src/main/java/com/jassist/logger/LoggerSupport.java           日志变量生成与类型可用性判断
 src/main/java/com/jassist/generated/GeneratedCodeSupport.java 生成代码注解标记与识别
 src/main/java/com/jassist/settings/JassistSettings.java       项目级设置持久化
 src/main/java/com/jassist/settings/JassistConfigurable.java   设置界面
 src/main/java/com/jassist/ui/WelcomeDialog.java     欢迎模态窗口
-src/test/java/com/jassist/accessor/AccessorGeneratorTest.java 访问器单元测试
+src/test/java/com/jassist/accessor/AccessorGeneratorTest.java 访问器与日志单元测试
+src/test/java/com/jassist/constructor/ConstructorGeneratorTest.java 构造器单元测试
 src/main/resources/META-INF/plugin.xml              插件描述与动作注册
 docs/requirements/jassist.md                        需求文档
 .opencode/skills/requirements/                      项目级“需求编写”Skill
