@@ -30,6 +30,8 @@ import com.intellij.psi.javadoc.PsiDocComment;
 import com.intellij.psi.util.PropertyUtil;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.jassist.generated.GeneratedCodeSupport;
+import com.jassist.settings.JassistSettings;
+import com.jassist.settings.SetterStyle;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -86,23 +88,39 @@ public final class AccessorGenerator {
                 && !(psiClass instanceof PsiAnonymousClass);
     }
 
-    public static void generate(@NotNull Project project, @NotNull PsiClass psiClass) {
+    public static final class Result {
+        private final boolean setterSignatureChanged;
+
+        private Result(boolean setterSignatureChanged) {
+            this.setterSignatureChanged = setterSignatureChanged;
+        }
+
+        public boolean isSetterSignatureChanged() {
+            return setterSignatureChanged;
+        }
+    }
+
+    public static @NotNull Result generate(@NotNull Project project, @NotNull PsiClass psiClass) {
         if (!isSupportedClass(psiClass)) {
-            return;
+            return new Result(false);
         }
         PsiFile file = psiClass.getContainingFile();
+        boolean[] setterSignatureChanged = {false};
         WriteCommandAction.runWriteCommandAction(
                 project,
                 "jassist: 生成访问器",
                 null,
-                () -> doGenerate(project, psiClass),
+                () -> doGenerate(project, psiClass, setterSignatureChanged),
                 file
         );
+        return new Result(setterSignatureChanged[0]);
     }
 
-    private static void doGenerate(@NotNull Project project, @NotNull PsiClass psiClass) {
+    private static void doGenerate(@NotNull Project project, @NotNull PsiClass psiClass,
+                                   boolean[] setterSignatureChanged) {
         PsiElementFactory factory = JavaPsiFacade.getElementFactory(project);
         PsiMethod[] originalMethods = psiClass.getMethods();
+        SetterStyle setterStyle = JassistSettings.getInstance(project).getSetterStyle();
 
         List<PsiField> fields = new ArrayList<>();
         Map<String, PsiField> fieldsByName = new LinkedHashMap<>();
@@ -131,14 +149,16 @@ public final class AccessorGenerator {
             markGeneratedIfNeeded(project, getter, field, getterCreated);
 
             if (!field.hasModifierProperty(PsiModifier.FINAL)) {
-                String setterName = SET_PREFIX + capitalize(property);
+                String setterName = setterName(field, property, setterStyle);
                 PsiMethod setter = findSetter(psiClass, field, setterName);
                 boolean setterCreated = false;
                 if (setter == null) {
-                    setter = createSetter(project, psiClass, field, setterName);
+                    setter = createSetter(project, psiClass, field, setterName, setterStyle);
                     setterCreated = true;
                 } else {
-                    updateSetter(setter, field, factory);
+                    if (updateSetter(setter, field, setterName, psiClass, factory, setterStyle)) {
+                        setterSignatureChanged[0] = true;
+                    }
                 }
                 syncDocComment(setter, field, factory);
                 markGeneratedIfNeeded(project, setter, field, setterCreated);
@@ -175,6 +195,13 @@ public final class AccessorGenerator {
 
     private static String getterName(@NotNull PsiField field, @NotNull String property) {
         return (isPrimitiveBoolean(field) ? IS_PREFIX : GET_PREFIX) + capitalize(property);
+    }
+
+    private static String setterName(@NotNull PsiField field, @NotNull String property,
+                                     @NotNull SetterStyle style) {
+        return style == SetterStyle.FLUENT
+                ? field.getName()
+                : SET_PREFIX + capitalize(property);
     }
 
     private static String capitalize(@NotNull String text) {
@@ -218,11 +245,19 @@ public final class AccessorGenerator {
                 continue;
             }
             PsiField assignedField = PropertyUtil.getFieldOfSetter(method);
-            if (field.equals(assignedField)) {
+            if (field.equals(assignedField)
+                    || isSimpleSetterForField(method, field)
+                    || setterNameMatches(method, field)) {
                 return method;
             }
         }
         return null;
+    }
+
+    private static boolean setterNameMatches(@NotNull PsiMethod method, @NotNull PsiField field) {
+        String name = method.getName();
+        return name.equals(SET_PREFIX + capitalize(propertyName(field)))
+                || name.equals(field.getName());
     }
 
     @Nullable
@@ -262,18 +297,29 @@ public final class AccessorGenerator {
 
     @NotNull
     private static PsiMethod createSetter(@NotNull Project project, @NotNull PsiClass psiClass,
-                                          @NotNull PsiField field, @NotNull String setterName) {
+                                          @NotNull PsiField field, @NotNull String setterName,
+                                          @NotNull SetterStyle style) {
         PsiElementFactory factory = JavaPsiFacade.getElementFactory(project);
-        PsiMethod setter = factory.createMethod(setterName, PsiType.VOID);
+        PsiMethod setter = factory.createMethod(setterName, setterReturnType(project, psiClass, style));
         setter.getModifierList().setModifierProperty(PsiModifier.PUBLIC, true);
         setter.getParameterList().add(factory.createParameter(field.getName(), field.getType()));
         PsiCodeBlock body = setter.getBody();
         if (body != null) {
             body.add(factory.createStatementFromText(
                     "this." + field.getName() + " = " + field.getName() + ";", setter));
+            if (style != SetterStyle.STANDARD) {
+                body.add(factory.createStatementFromText("return this;", setter));
+            }
         }
         PsiElement added = psiClass.add(setter);
         return added instanceof PsiMethod ? (PsiMethod) added : setter;
+    }
+
+    private static PsiType setterReturnType(@NotNull Project project, @NotNull PsiClass psiClass,
+                                            @NotNull SetterStyle style) {
+        return style == SetterStyle.STANDARD
+                ? PsiType.VOID
+                : JavaPsiFacade.getElementFactory(project).createType(psiClass);
     }
 
     private static void markGeneratedIfNeeded(@NotNull Project project, @NotNull PsiMethod method,
@@ -300,6 +346,13 @@ public final class AccessorGenerator {
         return reference.resolvedField == null || field.equals(reference.resolvedField);
     }
 
+    private static boolean isSimpleSetterForField(@NotNull PsiMethod method, @NotNull PsiField field) {
+        AccessorReference reference = simpleSetterReference(method);
+        return reference != null
+                && field.getName().equals(reference.name)
+                && (reference.resolvedField == null || field.equals(reference.resolvedField));
+    }
+
     private static void updateGetter(@NotNull PsiMethod getter, @NotNull PsiField field,
                                      @NotNull PsiElementFactory factory) {
         PsiType fieldType = field.getType();
@@ -309,16 +362,58 @@ public final class AccessorGenerator {
         }
     }
 
-    private static void updateSetter(@NotNull PsiMethod setter, @NotNull PsiField field,
-                                     @NotNull PsiElementFactory factory) {
+    private static boolean updateSetter(@NotNull PsiMethod setter, @NotNull PsiField field,
+                                        @NotNull String expectedName, @NotNull PsiClass psiClass,
+                                        @NotNull PsiElementFactory factory, @NotNull SetterStyle style) {
         PsiParameter[] parameters = setter.getParameterList().getParameters();
         if (parameters.length != 1) {
-            return;
+            return false;
         }
+        boolean signatureChanged = false;
         PsiType fieldType = field.getType();
         PsiTypeElement parameterTypeElement = parameters[0].getTypeElement();
         if (parameterTypeElement != null && !fieldType.equals(parameters[0].getType())) {
             parameterTypeElement.replace(factory.createTypeElement(fieldType));
+            signatureChanged = true;
+        }
+
+        if (!canConvertSetter(setter) || !isSimpleSetterForField(setter, field)) {
+            return signatureChanged;
+        }
+        if (!expectedName.equals(setter.getName())) {
+            setter.setName(expectedName);
+            signatureChanged = true;
+        }
+        PsiType returnType = setterReturnType(setter.getProject(), psiClass, style);
+        PsiType oldReturnType = setter.getReturnType();
+        PsiTypeElement returnTypeElement = setter.getReturnTypeElement();
+        if (returnTypeElement != null && !returnType.equals(oldReturnType)) {
+            returnTypeElement.replace(factory.createTypeElement(returnType));
+            signatureChanged = true;
+        }
+        rebuildSetterBody(setter, field, style, factory);
+        return signatureChanged;
+    }
+
+    private static boolean canConvertSetter(@NotNull PsiMethod setter) {
+        return setter.findSuperMethods().length == 0;
+    }
+
+    private static void rebuildSetterBody(@NotNull PsiMethod setter, @NotNull PsiField field,
+                                          @NotNull SetterStyle style, @NotNull PsiElementFactory factory) {
+        PsiParameter[] parameters = setter.getParameterList().getParameters();
+        String parameterName = parameters.length == 1 ? parameters[0].getName() : field.getName();
+        StringBuilder bodyText = new StringBuilder("{\n");
+        bodyText.append("    this.").append(field.getName()).append(" = ")
+                .append(parameterName).append(";\n");
+        if (style != SetterStyle.STANDARD) {
+            bodyText.append("    return this;\n");
+        }
+        bodyText.append('}');
+        PsiCodeBlock newBody = factory.createCodeBlockFromText(bodyText.toString(), setter);
+        PsiCodeBlock oldBody = setter.getBody();
+        if (oldBody != null) {
+            oldBody.replace(newBody);
         }
     }
 
@@ -435,17 +530,22 @@ public final class AccessorGenerator {
         for (PsiField field : fieldsByName.values()) {
             String property = propertyName(field);
             String capitalized = capitalize(property);
+            String standardSetter = SET_PREFIX + capitalized;
+            String fluentSetter = field.getName();
             getterNames.add(GET_PREFIX + capitalized);
             if (isPrimitiveBoolean(field)) {
                 getterNames.add(IS_PREFIX + capitalized);
             }
             if (field.hasModifierProperty(PsiModifier.STATIC)) {
                 // static 字段不参与生成，但保留其已有 accessor
-                setterNames.add(SET_PREFIX + capitalized);
+                setterNames.add(standardSetter);
+                setterNames.add(fluentSetter);
             } else if (field.hasModifierProperty(PsiModifier.FINAL)) {
-                finalSetterNames.add(SET_PREFIX + capitalized);
+                finalSetterNames.add(standardSetter);
+                finalSetterNames.add(fluentSetter);
             } else {
-                setterNames.add(SET_PREFIX + capitalized);
+                setterNames.add(standardSetter);
+                setterNames.add(fluentSetter);
             }
         }
         Set<String> expectedNames = new HashSet<>(getterNames);
@@ -530,8 +630,10 @@ public final class AccessorGenerator {
             }
             return null;
         }
-        if (parameterCount == 1 && isAccessorPrefix(name, SET_PREFIX)) {
-            return AccessorKind.SETTER;
+        if (parameterCount == 1) {
+            if (isAccessorPrefix(name, SET_PREFIX) || simpleSetterReference(method) != null) {
+                return AccessorKind.SETTER;
+            }
         }
         return null;
     }
@@ -545,6 +647,9 @@ public final class AccessorGenerator {
     @Nullable
     private static AccessorReference simpleAccessorReference(@NotNull PsiMethod method,
                                                              @NotNull AccessorKind kind) {
+        if (kind == AccessorKind.SETTER) {
+            return simpleSetterReference(method);
+        }
         PsiCodeBlock body = method.getBody();
         if (body == null) {
             return null;
@@ -554,20 +659,55 @@ public final class AccessorGenerator {
             return null;
         }
         PsiStatement statement = statements[0];
-        if (kind == AccessorKind.GETTER && statement instanceof PsiReturnStatement) {
+        if (statement instanceof PsiReturnStatement) {
             PsiExpression value = ((PsiReturnStatement) statement).getReturnValue();
             return fieldReference(value);
         }
-        if (kind == AccessorKind.SETTER && statement instanceof PsiExpressionStatement) {
-            PsiExpression expression = ((PsiExpressionStatement) statement).getExpression();
-            if (expression instanceof PsiAssignmentExpression) {
-                PsiAssignmentExpression assignment = (PsiAssignmentExpression) expression;
-                if (assignment.getOperationTokenType() == JavaTokenType.EQ) {
-                    return fieldReference(assignment.getLExpression());
-                }
-            }
-        }
         return null;
+    }
+
+    @Nullable
+    private static AccessorReference simpleSetterReference(@NotNull PsiMethod method) {
+        PsiCodeBlock body = method.getBody();
+        if (body == null || method.getParameterList().getParametersCount() != 1) {
+            return null;
+        }
+        String parameterName = method.getParameterList().getParameters()[0].getName();
+        AccessorReference assigned = null;
+        for (PsiStatement statement : body.getStatements()) {
+            if (statement instanceof PsiReturnStatement) {
+                PsiExpression value = ((PsiReturnStatement) statement).getReturnValue();
+                if (!(value instanceof PsiThisExpression)) {
+                    return null;
+                }
+                continue;
+            }
+            if (!(statement instanceof PsiExpressionStatement)) {
+                return null;
+            }
+            PsiExpression expression = ((PsiExpressionStatement) statement).getExpression();
+            if (!(expression instanceof PsiAssignmentExpression)) {
+                return null;
+            }
+            PsiAssignmentExpression assignment = (PsiAssignmentExpression) expression;
+            if (assignment.getOperationTokenType() != JavaTokenType.EQ
+                    || !parameterName.equals(referenceName(assignment.getRExpression()))) {
+                return null;
+            }
+            AccessorReference reference = fieldReference(assignment.getLExpression());
+            if (reference == null || assigned != null) {
+                return null;
+            }
+            assigned = reference;
+        }
+        return assigned;
+    }
+
+    @Nullable
+    private static String referenceName(@Nullable PsiExpression expression) {
+        return expression instanceof PsiReferenceExpression
+                ? ((PsiReferenceExpression) expression).getReferenceName()
+                : null;
     }
 
     @Nullable
@@ -633,7 +773,8 @@ public final class AccessorGenerator {
                 && Character.isUpperCase(fieldName.charAt(2))) {
             property = fieldName.substring(2);
         }
-        return methodName.equals(SET_PREFIX + capitalize(property));
+        return methodName.equals(SET_PREFIX + capitalize(property))
+                || methodName.equals(fieldName);
     }
 
     private enum AccessorKind {

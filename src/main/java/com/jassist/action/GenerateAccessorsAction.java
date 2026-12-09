@@ -6,6 +6,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.ui.Messages;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
@@ -41,7 +42,11 @@ public class GenerateAccessorsAction extends AnAction {
         if (project == null || psiClass == null) {
             return;
         }
-        AccessorGenerator.generate(project, psiClass);
+        AccessorGenerator.Result result = AccessorGenerator.generate(project, psiClass);
+        if (result.isSetterSignatureChanged()) {
+            Messages.showWarningDialog(project,
+                    "setter 签名或名称已更新，请检查调用方。", "jassist");
+        }
     }
 
     @Nullable

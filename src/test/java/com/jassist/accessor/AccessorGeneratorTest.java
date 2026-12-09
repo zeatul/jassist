@@ -17,13 +17,13 @@ import com.intellij.psi.PsiType;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.testFramework.EdtTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
-import com.intellij.util.ui.UIUtil;
 import com.jassist.action.AddLoggerAction;
 import com.jassist.action.GenerateAccessorsAction;
 import com.jassist.generated.GeneratedCodeSupport;
 import com.jassist.logger.LoggerSupport;
 import com.jassist.settings.JassistConfigurable;
 import com.jassist.settings.JassistSettings;
+import com.jassist.settings.SetterStyle;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -471,12 +471,13 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
         settings.setStaticLogger(false);
         settings.setLoggerVariableName("customLog");
         settings.setConstructorNullCheck(false);
+        settings.setSetterStyle(SetterStyle.FLUENT);
 
         JassistConfigurable configurable = new JassistConfigurable(getProject());
         JComponent component = configurable.createComponent();
         configurable.reset();
 
-        JButton restoreButton = UIUtil.findComponentOfType(component, JButton.class);
+        JButton restoreButton = findButton(component, "恢复默认值");
         assertNotNull(restoreButton);
         restoreButton.doClick();
 
@@ -485,6 +486,7 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
         assertFalse(settings.isStaticLogger());
         assertEquals("customLog", settings.getLoggerVariableName());
         assertFalse(settings.isConstructorNullCheck());
+        assertEquals(SetterStyle.FLUENT, settings.getSetterStyle());
 
         configurable.apply();
 
@@ -492,6 +494,7 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
         assertTrue(settings.isStaticLogger());
         assertEquals("", settings.getLoggerVariableName());
         assertTrue(settings.isConstructorNullCheck());
+        assertEquals(SetterStyle.STANDARD, settings.getSetterStyle());
         assertEquals(JassistSettings.DEFAULT_LOGGER_TYPE, settings.getLoggerType());
         configurable.disposeUIResources();
     }
@@ -772,9 +775,127 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
             settings.setLoggerType(JassistSettings.DEFAULT_LOGGER_TYPE);
             settings.setLoggerVariableName("");
             settings.setConstructorNullCheck(true);
+            settings.setSetterStyle(SetterStyle.STANDARD);
         } finally {
             super.tearDown();
         }
+    }
+
+    public void testChainedSetter() {
+        JassistSettings.getInstance(getProject()).setSetterStyle(SetterStyle.CHAINED);
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "}\n");
+
+        generate(psiClass);
+
+        PsiMethod setter = findMethod(psiClass, "setName", 1);
+        assertNotNull(setter);
+        assertEquals("User", setter.getReturnType().getPresentableText());
+        assertTrue(setter.getBody().getText().contains("return this;"));
+    }
+
+    public void testFluentSetter() {
+        JassistSettings.getInstance(getProject()).setSetterStyle(SetterStyle.FLUENT);
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "}\n");
+
+        generate(psiClass);
+
+        assertNull(findMethod(psiClass, "setName", 1));
+        PsiMethod setter = findMethod(psiClass, "name", 1);
+        assertNotNull(setter);
+        assertEquals("User", setter.getReturnType().getPresentableText());
+        assertTrue(setter.getBody().getText().contains("return this;"));
+        assertMethod(psiClass, "getName", 0, "String");
+    }
+
+    public void testConvertStandardSetterToChained() {
+        JassistSettings.getInstance(getProject()).setSetterStyle(SetterStyle.CHAINED);
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "    public void setName(String name) {\n"
+                + "        this.name = name;\n"
+                + "    }\n"
+                + "}\n");
+
+        generate(psiClass);
+
+        PsiMethod setter = findMethod(psiClass, "setName", 1);
+        assertNotNull(setter);
+        assertEquals("User", setter.getReturnType().getPresentableText());
+        assertTrue(setter.getBody().getText().contains("return this;"));
+        assertEquals(1, countMethods(psiClass, "setName"));
+    }
+
+    public void testConvertStandardSetterToFluent() {
+        JassistSettings.getInstance(getProject()).setSetterStyle(SetterStyle.FLUENT);
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "    public void setName(String name) {\n"
+                + "        this.name = name;\n"
+                + "    }\n"
+                + "}\n");
+
+        generate(psiClass);
+
+        assertNull(findMethod(psiClass, "setName", 1));
+        PsiMethod setter = findMethod(psiClass, "name", 1);
+        assertNotNull(setter);
+        assertEquals("User", setter.getReturnType().getPresentableText());
+        assertTrue(setter.getBody().getText().contains("return this;"));
+    }
+
+    public void testComplexSetterIsNotConverted() {
+        JassistSettings.getInstance(getProject()).setSetterStyle(SetterStyle.CHAINED);
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "    public void setName(String name) {\n"
+                + "        if (name == null) {\n"
+                + "            throw new IllegalArgumentException(\"name\");\n"
+                + "        }\n"
+                + "        this.name = name.trim();\n"
+                + "    }\n"
+                + "}\n");
+
+        generate(psiClass);
+
+        PsiMethod setter = findMethod(psiClass, "setName", 1);
+        assertNotNull(setter);
+        assertEquals("void", setter.getReturnType().getPresentableText());
+        assertFalse(setter.getBody().getText().contains("return this;"));
+        assertTrue(setter.getBody().getText().contains("name.trim()"));
+    }
+
+    public void testBooleanFluentSetter() {
+        JassistSettings.getInstance(getProject()).setSetterStyle(SetterStyle.FLUENT);
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private boolean active;\n"
+                + "}\n");
+
+        generate(psiClass);
+
+        assertMethod(psiClass, "isActive", 0, "boolean");
+        PsiMethod setter = findMethod(psiClass, "active", 1);
+        assertNotNull(setter);
+        assertEquals("User", setter.getReturnType().getPresentableText());
+        assertNull(findMethod(psiClass, "setActive", 1));
+    }
+
+    public void testChainedSetterIdempotent() {
+        JassistSettings.getInstance(getProject()).setSetterStyle(SetterStyle.CHAINED);
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "}\n");
+
+        generate(psiClass);
+        generate(psiClass);
+
+        assertEquals(1, countMethods(psiClass, "setName"));
+        PsiMethod setter = findMethod(psiClass, "setName", 1);
+        assertNotNull(setter);
+        assertEquals("User", setter.getReturnType().getPresentableText());
     }
 
     private PsiClass configureClass(String text) {        PsiFile file = myFixture.configureByText("User.java", text);
@@ -803,6 +924,24 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
             }
         }
         return count;
+    }
+
+    private static JButton findButton(java.awt.Component component, String text) {
+        if (component instanceof JButton) {
+            JButton button = (JButton) component;
+            if (text.equals(button.getText())) {
+                return button;
+            }
+        }
+        if (component instanceof java.awt.Container) {
+            for (java.awt.Component child : ((java.awt.Container) component).getComponents()) {
+                JButton found = findButton(child, text);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static void assertMethod(PsiClass psiClass, String name, int parameterCount, String returnType) {

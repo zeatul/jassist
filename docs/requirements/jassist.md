@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | REQ-DOC-001 |
-| 版本 | v1.6 |
+| 版本 | v1.7 |
 | 状态 | 已实现 |
 | 作者 | jassist |
 | 更新日期 | 2026-12-08 |
@@ -21,6 +21,8 @@
 
 新增“生成构造器”入口：为必需字段生成或刷新构造器，保持已有参数顺序、新字段追加，保留复杂方法体，并在签名变化或父类构造器无法唯一匹配时提示用户。
 
+访问器支持 setter 风格配置：标准、链式和 fluent；刷新时转换简单的已有 setter，复杂或重写 setter 保持原样。
+
 ## 2. 目标与非目标
 
 ### 2.1 目标
@@ -36,6 +38,7 @@
 - 日志类型、静态性、变量名可配置，并根据项目依赖过滤不可用类型。
 - 在 Java 类右键菜单中提供 `jassist: 生成构造器`，为必需字段生成或刷新构造器。
 - 构造器刷新保留已有参数顺序，新字段追加到末尾，支持非空注解与空值检查。
+- setter 支持 STANDARD / CHAINED / FLUENT 三种风格，并可在刷新时转换简单 setter。
 
 ### 2.2 非目标
 
@@ -55,6 +58,8 @@
 - 构造器只生成“必需字段”模式，不生成全字段构造器和无参构造器。
 - 不自动修改构造器调用方，只在签名变化且存在调用点时提示。
 - 父类没有无参构造器且无法唯一匹配父类构造器时不修改源码，仅提示用户。
+- setter 风格转换只处理简单 setter；复杂方法体、接口方法和 `@Override` 方法保持原样。
+- 不做 fluent getter；FLUENT 仅影响 setter 命名。
 
 ## 3. 用户与使用场景
 
@@ -79,6 +84,10 @@
 | IDEA 用户 | 构造器签名变化且有调用点 | 修改后提示检查调用方 |
 | IDEA 用户 | 父类无无参构造器但唯一匹配 | 自动生成 `super(...)` |
 | IDEA 用户 | 父类构造器无法唯一匹配 | 不修改源码，提示用户 |
+| IDEA 用户 | 选择 CHAINED setter 风格 | `setXxx` 返回 `this` |
+| IDEA 用户 | 选择 FLUENT setter 风格 | 生成 `xxx(...)`，不生成 `setXxx` |
+| IDEA 用户 | 已有简单 setter 刷新 | 按当前风格转换 |
+| IDEA 用户 | 复杂或重写 setter 刷新 | 保持原样 |
 | 插件开发者 | 执行构建命令 | 得到可分发的插件 ZIP 包 |
 
 ## 4. 功能需求
@@ -285,6 +294,27 @@
   - [ ] 连续刷新两次结果稳定，不产生重复构造器或重复参数。
   - [ ] 一次生成/刷新对应一个可撤销命令。
 
+### REQ-016 Setter 风格
+
+- 优先级：中
+- 描述：访问器生成支持 STANDARD、CHAINED、FLUENT 三种 setter 风格，并在刷新时转换简单 setter。
+- 验收标准：
+  - [ ] `Settings > Tools > Jassist` 的「生成访问器」区块提供 Setter 风格下拉框。
+  - [ ] 默认风格为 STANDARD；恢复默认值时回到 STANDARD。
+  - [ ] STANDARD：生成 `public void setXxx(T value)`。
+  - [ ] CHAINED：生成 `public 当前类 setXxx(T value)`，方法体末尾返回 `this`。
+  - [ ] FLUENT：生成 `public 当前类 xxx(T value)`，不带 `set` 前缀，方法体末尾返回 `this`。
+  - [ ] FLUENT 的布尔字段使用字段名，例如 `isActive(boolean isActive)`；getter 命名不受影响。
+  - [ ] 新字段的 setter 按当前风格生成。
+  - [ ] 已有简单 setter 在刷新时转换为当前风格：更新方法名、返回类型和方法体。
+  - [ ] 已有复杂 setter 保持方法名、返回类型和方法体，仅同步参数类型。
+  - [ ] 接口方法、`@Override` 方法、存在父类重写的方法不自动转换。
+  - [ ] 转换导致 setter 名称、参数类型或返回类型变化时，提示用户检查调用方。
+  - [ ] 注解模式开启时，新生成或转换后的简单 setter 添加 `@Generated("jassist")`。
+  - [ ] 刷新和删除逻辑同时识别 `setXxx` 与 fluent 名称，不产生重复 setter。
+  - [ ] 连续刷新两次结果稳定。
+  - [ ] FLUENT/CHAINED 可能影响 JavaBeans 框架兼容性，设置页需给出说明。
+
 ## 5. 非功能需求
 
 | 类别 | 要求 | 验证方式 |
@@ -328,12 +358,15 @@
 ### 6.3 设置项
 
 - 入口：`Settings > Tools > Jassist`。
-- 页面结构：同一设置页内分为两个独立区块：
-  - `生成访问器`：注解开关。
+- 页面结构：同一设置页内分为三个独立区块：
+  - `生成访问器`：注解开关和 Setter 风格。
   - `日志变量`：静态性、变量名、日志类型和自定义类型。
-- 操作：页面底部提供“恢复默认值”按钮，作用于上述两个区块；点击后仅更新界面，需再点击“应用”或“确定”才持久化。
+  - `构造器`：空值检查。
+- 操作：页面底部提供“恢复默认值”按钮，作用于上述三个区块；点击后仅更新界面，需再点击“应用”或“确定”才持久化。
 - 注解配置项：`为生成的代码添加 @Generated 注解，并使用注解识别生成代码`。
 - 默认值：开启。
+- Setter 风格默认值：STANDARD。
+- Setter 风格选项：STANDARD / CHAINED / FLUENT。
 - 开启后的注解选择：
   - Java 8 及以下：`javax.annotation.Generated`
   - Java 9 及以上：`javax.annotation.processing.Generated`
@@ -401,6 +434,12 @@
 | 父类无无参构造器且唯一匹配 | 自动生成 `super(...)` |
 | 父类无无参构造器且无法唯一匹配 | 不修改源码，提示用户 |
 | 构造器签名变化且有调用点 | 修改后提示检查调用方 |
+| Setter 风格 STANDARD → CHAINED | 简单 setter 返回类型改为当前类并追加 `return this;` |
+| Setter 风格 CHAINED → FLUENT | 简单 setter 去掉 `set` 前缀，保留 `return this;` |
+| Setter 方法体复杂 | 不自动转换，仅同步参数类型 |
+| Setter 是 `@Override`/接口方法 | 不自动改名或改返回类型 |
+| FLUENT 布尔字段 | 使用字段名，例如 `isActive(boolean)` |
+| Setter 名称/返回类型变化 | 操作后提示检查调用方 |
 | 字段变为 static/有初始值 | 从必需字段中移除，刷新时删除参数 |
 | 构建机无法访问外网 | 首次构建失败并给出依赖下载错误；依赖已缓存后可离线构建 |
 
@@ -467,6 +506,12 @@
 - [ ] 复杂构造器方法体保留，新字段赋值正确追加
 - [ ] 父类无无参构造器时按唯一匹配生成 `super(...)`，无法匹配时提示
 - [ ] 构造器签名变化且存在调用点时提示用户
+- [ ] 设置页可选择 STANDARD / CHAINED / FLUENT setter 风格
+- [ ] CHAINED 生成 `setXxx` 返回 `this`
+- [ ] FLUENT 生成 `xxx(...)`，不生成 `setXxx`
+- [ ] 已有简单 setter 刷新时按当前风格转换
+- [ ] 复杂、接口、`@Override` setter 不自动转换
+- [ ] setter 名称/返回类型变化时提示检查调用方
 - [ ] 连续点击两次结果稳定，且一次点击可一次撤销
 - [ ] `./gradlew test` 全部通过
 
@@ -499,6 +544,10 @@
 | 构造器空值检查默认值 | 影响生成代码行为 | | 默认开启 |
 | 构造器签名变化处理 | 影响调用方安全 | | 不自动修改调用方，仅提示 |
 | 父类构造器匹配策略 | 影响能否自动生成 `super` | | 唯一匹配才自动生成，否则提示 |
+| Setter 风格默认值 | 影响生成 API | | STANDARD |
+| FLUENT 命名规则 | 影响 API 风格 | | 使用字段名，不做 fluent getter |
+| 已有 setter 转换范围 | 影响兼容性 | | 仅简单 setter；复杂/接口/重写跳过 |
+| Setter 签名变化处理 | 影响调用方安全 | | 提示用户，不自动修改调用方 |
 
 ## 变更记录
 
@@ -512,6 +561,7 @@
 | v1.4 | 2026-12-06 | `@Generated` 注解模式改为默认开启；设置页拆分为「生成访问器」「日志变量」两个区块 | jassist |
 | v1.5 | 2026-12-06 | 新增 REQ-014：设置页「恢复默认值」按钮 | jassist |
 | v1.6 | 2026-12-08 | 新增 REQ-015：必需字段构造器生成、刷新、空值检查与父类构造器匹配 | jassist |
+| v1.7 | 2026-12-08 | 新增 REQ-016：STANDARD / CHAINED / FLUENT setter 风格与简单 setter 转换 | jassist |
 
 ## 附录 A：当前实现对照
 
@@ -532,7 +582,9 @@
 | REQ-013 日志配置 | `src/main/java/com/jassist/settings/JassistSettings.java`、`JassistConfigurable.java` |
 | REQ-015 构造器菜单 | `src/main/java/com/jassist/action/AddConstructorAction.java` |
 | REQ-015 构造器生成 | `src/main/java/com/jassist/constructor/ConstructorGenerator.java` |
+| REQ-016 Setter 风格 | `src/main/java/com/jassist/settings/SetterStyle.java`、`AccessorGenerator.java` |
 | REQ-007 ~ REQ-010 测试 | `src/test/java/com/jassist/accessor/AccessorGeneratorTest.java` |
 | REQ-012 测试 | `src/test/java/com/jassist/accessor/AccessorGeneratorTest.java` |
 | REQ-013 测试 | `src/test/java/com/jassist/accessor/AccessorGeneratorTest.java` |
 | REQ-015 测试 | `src/test/java/com/jassist/constructor/ConstructorGeneratorTest.java` |
+| REQ-016 测试 | `src/test/java/com/jassist/accessor/AccessorGeneratorTest.java` |

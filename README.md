@@ -10,6 +10,7 @@
   - 基本类型 `boolean` 使用 `is` 前缀，其余使用 `get`。
   - 字段注释（Javadoc、行注释、块注释）会同步到 accessor。
   - 刷新时更新签名、删除失效 accessor，并保留已有方法体。
+  - setter 支持 STANDARD（void）、CHAINED（返回 this）、FLUENT（去掉 set 前缀）三种风格；刷新时转换简单 setter，复杂/接口/重写 setter 保持原样。
   - 注解模式默认开启：生成代码带 `@Generated("jassist")`，刷新时注解优先、无注解回退结构判断；Java 8 用 `javax.annotation.Generated`，Java 9+ 用 `javax.annotation.processing.Generated`。
 - **jassist: 添加日志变量**：为当前类生成 `private final` 日志字段。
   - `static` 可配置，默认静态。
@@ -43,7 +44,7 @@
 ./gradlew test
 ```
 
-访问器生成逻辑包含单元测试，覆盖生成、刷新、删除、注释同步、方法体保留、注解标记与注解优先识别、日志变量生成、类型选择、重复添加保护，以及构造器生成、参数顺序、空值检查、父类构造器和调用点提示。
+访问器生成逻辑包含单元测试，覆盖生成、刷新、删除、注释同步、方法体保留、注解标记与注解优先识别、Setter 风格转换、日志变量生成、类型选择、重复添加保护，以及构造器生成、参数顺序、空值检查、父类构造器和调用点提示。
 
 ## 在 IDE 中调试
 
@@ -63,6 +64,7 @@
 `Settings > Tools > Jassist`，页面分为「生成访问器」「日志变量」和「构造器」三个区块：
 
 - `为生成的代码添加 @Generated 注解，并使用注解识别生成代码`，默认开启。
+- `Setter 风格`：STANDARD / CHAINED / FLUENT，默认 STANDARD。
 - 开关保存在项目级 `.idea/jassist.xml`。
 - 开启后，新生成/刷新的标准 accessor 会带 `@Generated("jassist")`，刷新时优先按注解识别；没有注解时仍按方法结构判断。
 - 关闭后，不新增注解，回退到方法结构识别。
@@ -90,6 +92,7 @@ src/main/java/com/jassist/constructor/ConstructorGenerator.java 构造器生成�
 src/main/java/com/jassist/logger/LoggerSupport.java           日志变量生成与类型可用性判断
 src/main/java/com/jassist/generated/GeneratedCodeSupport.java 生成代码注解标记与识别
 src/main/java/com/jassist/settings/JassistSettings.java       项目级设置持久化
+src/main/java/com/jassist/settings/SetterStyle.java           Setter 风格枚举
 src/main/java/com/jassist/settings/JassistConfigurable.java   设置界面
 src/main/java/com/jassist/ui/WelcomeDialog.java     欢迎模态窗口
 src/test/java/com/jassist/accessor/AccessorGeneratorTest.java 访问器与日志单元测试

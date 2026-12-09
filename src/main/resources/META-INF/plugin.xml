@@ -9,7 +9,7 @@
         <b>jassist: 生成访问器</b>、<b>jassist: 添加日志变量</b> 与
         <b>jassist: 生成构造器</b> 入口。</p>
         <p>可在 <b>Settings &gt; Tools &gt; Jassist</b> 配置是否为生成代码添加
-        <b>@Generated</b> 注解、日志变量，以及构造器空值检查。</p>
+        <b>@Generated</b> 注解、setter 风格、日志变量，以及构造器空值检查。</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

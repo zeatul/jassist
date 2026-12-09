@@ -41,6 +41,11 @@ public final class JassistSettings implements PersistentStateComponent<JassistSe
          * 构造器是否为 @NonNull 字段生成空值检查。
          */
         public boolean constructorNullCheck = true;
+
+        /**
+         * setter 生成风格：STANDARD / CHAINED / FLUENT。
+         */
+        public String setterStyle = "STANDARD";
     }
 
     private State state = new State();
@@ -89,6 +94,21 @@ public final class JassistSettings implements PersistentStateComponent<JassistSe
 
     public void setConstructorNullCheck(boolean value) {
         state.constructorNullCheck = value;
+    }
+
+    public @NotNull SetterStyle getSetterStyle() {
+        if (state.setterStyle == null) {
+            return SetterStyle.STANDARD;
+        }
+        try {
+            return SetterStyle.valueOf(state.setterStyle);
+        } catch (IllegalArgumentException e) {
+            return SetterStyle.STANDARD;
+        }
+    }
+
+    public void setSetterStyle(@NotNull SetterStyle style) {
+        state.setterStyle = style.name();
     }
 
     @Override

@@ -17,6 +17,7 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
@@ -36,6 +37,7 @@ public class JassistConfigurable implements Configurable {
     private final Project project;
 
     private JBCheckBox addGeneratedAnnotationCheckBox;
+    private JComboBox<SetterStyle> setterStyleComboBox;
     private JBCheckBox staticLoggerCheckBox;
     private JBTextField variableNameField;
     private JBLabel variableNameHint;
@@ -63,6 +65,7 @@ public class JassistConfigurable implements Configurable {
                 "<html>Java 8 使用 javax.annotation.Generated；Java 9+ 使用 "
                         + "javax.annotation.processing.Generated。<br>"
                         + "关闭时使用方法结构自动识别，不添加注解。</html>");
+        setterStyleComboBox = new JComboBox<>(SetterStyle.values());
 
         staticLoggerCheckBox = new JBCheckBox("static 日志变量");
         staticLoggerCheckBox.addActionListener(e -> updateVariableNameHint());
@@ -82,6 +85,10 @@ public class JassistConfigurable implements Configurable {
                 .addComponent(new TitledSeparator("生成访问器"))
                 .addComponent(addGeneratedAnnotationCheckBox)
                 .addComponent(annotationHint)
+                .addLabeledComponent("Setter 风格：", setterStyleComboBox)
+                .addComponent(new JBLabel(
+                        "<html>标准：void setXxx；链式：setXxx 返回 this；Fluent：xxx 返回 this。<br>"
+                                + "刷新时会转换简单 setter，复杂/重写 setter 保持原样。</html>"))
                 .addVerticalGap(8)
                 .addComponent(new TitledSeparator("日志变量"))
                 .addComponent(staticLoggerCheckBox)
@@ -160,6 +167,10 @@ public class JassistConfigurable implements Configurable {
                 && constructorNullCheckCheckBox.isSelected() != settings.isConstructorNullCheck()) {
             return true;
         }
+        if (setterStyleComboBox != null
+                && setterStyleComboBox.getSelectedItem() != settings.getSetterStyle()) {
+            return true;
+        }
         return !Objects.equals(selectedLoggerType(), settings.getLoggerType());
     }
 
@@ -177,6 +188,10 @@ public class JassistConfigurable implements Configurable {
         }
         if (constructorNullCheckCheckBox != null) {
             settings.setConstructorNullCheck(constructorNullCheckCheckBox.isSelected());
+        }
+        if (setterStyleComboBox != null
+                && setterStyleComboBox.getSelectedItem() instanceof SetterStyle style) {
+            settings.setSetterStyle(style);
         }
         String selectedType = selectedLoggerType();
         if (!selectedType.isBlank()) {
@@ -199,6 +214,9 @@ public class JassistConfigurable implements Configurable {
         if (constructorNullCheckCheckBox != null) {
             constructorNullCheckCheckBox.setSelected(settings.isConstructorNullCheck());
         }
+        if (setterStyleComboBox != null) {
+            setterStyleComboBox.setSelectedItem(settings.getSetterStyle());
+        }
 
         updateAvailableTypes();
         String selectedType = settings.getLoggerType();
@@ -220,6 +238,7 @@ public class JassistConfigurable implements Configurable {
     @Override
     public void disposeUIResources() {
         addGeneratedAnnotationCheckBox = null;
+        setterStyleComboBox = null;
         staticLoggerCheckBox = null;
         variableNameField = null;
         variableNameHint = null;
@@ -249,6 +268,9 @@ public class JassistConfigurable implements Configurable {
         }
         if (constructorNullCheckCheckBox != null) {
             constructorNullCheckCheckBox.setSelected(true);
+        }
+        if (setterStyleComboBox != null) {
+            setterStyleComboBox.setSelectedItem(SetterStyle.STANDARD);
         }
 
         updateAvailableTypes();
