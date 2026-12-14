@@ -24,6 +24,11 @@
   - 复杂构造器方法体保留，只同步参数和明确赋值。
   - 父类无无参构造器时，唯一匹配自动生成 `super(...)`，否则提示。
   - 构造器签名变化且存在调用点时提示用户。
+- **jassist: 生成 Builder**：为当前类生成或刷新静态内部 Builder。
+  - 生成 `Builder`、`builder()`、字段 fluent 方法和 `build()`。
+  - 字段变化后同步 Builder、构造器和 `build()`。
+  - 优先复用匹配的全参构造器，否则生成 protected 全参构造器。
+  - 删除字段时清理对应的简单 Builder 成员。
 
 ## 环境要求
 
@@ -44,7 +49,7 @@
 ./gradlew test
 ```
 
-访问器生成逻辑包含单元测试，覆盖生成、刷新、删除、注释同步、方法体保留、注解标记与注解优先识别、Setter 风格转换、日志变量生成、类型选择、重复添加保护，以及构造器生成、参数顺序、空值检查、父类构造器和调用点提示。
+访问器生成逻辑包含单元测试，覆盖生成、刷新、删除、注释同步、方法体保留、注解标记与注解优先识别、Setter 风格转换、日志变量生成、类型选择、重复添加保护，以及构造器生成、参数顺序、空值检查、父类构造器、Builder 生成与刷新和调用点提示。
 
 ## 在 IDE 中调试
 
@@ -78,6 +83,16 @@
 - 构造器设置：
   - `为带非空注解的字段生成空值检查（Objects.requireNonNull）`，默认开启。
 
+## 与 Lombok 的关系
+
+jassist 不提供 Lombok 兼容检测，也不读取 Lombok 注解来决定是否跳过生成。
+
+- jassist 面向生成真实源码的项目
+- 与 Lombok 混用可能产生重复的 getter/setter/构造器/日志字段
+- 如果项目中使用了 Lombok，请在对应类中避免再使用 jassist 生成同类代码
+
+jassist 的定位不是 Lombok 的替代品，而是另一种方案：代码生成结果可见、可审查、可刷新。
+
 ## 项目结构
 
 ```
@@ -87,8 +102,10 @@ src/main/java/com/jassist/action/JassistAction.java 欢迎窗口菜单动作
 src/main/java/com/jassist/action/GenerateAccessorsAction.java 生成访问器菜单动作
 src/main/java/com/jassist/action/AddLoggerAction.java        添加日志变量菜单动作
 src/main/java/com/jassist/action/AddConstructorAction.java   生成构造器菜单动作
+src/main/java/com/jassist/action/AddBuilderAction.java       生成 Builder 菜单动作
 src/main/java/com/jassist/accessor/AccessorGenerator.java     访问器生成与刷新逻辑
 src/main/java/com/jassist/constructor/ConstructorGenerator.java 构造器生成与刷新逻辑
+src/main/java/com/jassist/builder/BuilderGenerator.java        Builder 生成与刷新逻辑
 src/main/java/com/jassist/logger/LoggerSupport.java           日志变量生成与类型可用性判断
 src/main/java/com/jassist/generated/GeneratedCodeSupport.java 生成代码注解标记与识别
 src/main/java/com/jassist/settings/JassistSettings.java       项目级设置持久化
@@ -97,6 +114,7 @@ src/main/java/com/jassist/settings/JassistConfigurable.java   设置界面
 src/main/java/com/jassist/ui/WelcomeDialog.java     欢迎模态窗口
 src/test/java/com/jassist/accessor/AccessorGeneratorTest.java 访问器与日志单元测试
 src/test/java/com/jassist/constructor/ConstructorGeneratorTest.java 构造器单元测试
+src/test/java/com/jassist/builder/BuilderGeneratorTest.java Builder 单元测试
 src/main/resources/META-INF/plugin.xml              插件描述与动作注册
 docs/requirements/jassist.md                        需求文档
 .opencode/skills/requirements/                      项目级“需求编写”Skill

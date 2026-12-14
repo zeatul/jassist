@@ -3,10 +3,10 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | REQ-DOC-001 |
-| 版本 | v1.7 |
+| 版本 | v1.8 |
 | 状态 | 已实现 |
 | 作者 | jassist |
-| 更新日期 | 2026-12-08 |
+| 更新日期 | 2026-12-13 |
 | 关联需求 | 无 |
 
 ## 1. 背景与问题
@@ -22,6 +22,8 @@
 新增“生成构造器”入口：为必需字段生成或刷新构造器，保持已有参数顺序、新字段追加，保留复杂方法体，并在签名变化或父类构造器无法唯一匹配时提示用户。
 
 访问器支持 setter 风格配置：标准、链式和 fluent；刷新时转换简单的已有 setter，复杂或重写 setter 保持原样。
+
+新增 Builder 生成与刷新：为当前类生成静态内部 Builder、链式字段方法、`builder()` 工厂和 `build()`，字段变化后同步更新。
 
 ## 2. 目标与非目标
 
@@ -39,6 +41,7 @@
 - 在 Java 类右键菜单中提供 `jassist: 生成构造器`，为必需字段生成或刷新构造器。
 - 构造器刷新保留已有参数顺序，新字段追加到末尾，支持非空注解与空值检查。
 - setter 支持 STANDARD / CHAINED / FLUENT 三种风格，并可在刷新时转换简单 setter。
+- 在 Java 类右键菜单中提供 `jassist: 生成 Builder`，生成并刷新静态内部 Builder。
 
 ### 2.2 非目标
 
@@ -60,6 +63,9 @@
 - 父类没有无参构造器且无法唯一匹配父类构造器时不修改源码，仅提示用户。
 - setter 风格转换只处理简单 setter；复杂方法体、接口方法和 `@Override` 方法保持原样。
 - 不做 fluent getter；FLUENT 仅影响 setter 命名。
+- 不提供 Lombok 兼容检测；与 Lombok 混用可能重复生成 getter/setter/构造器/日志字段。
+- Builder 只生成静态内部类，不生成 `toBuilder`、`@Builder.Default` 或集合专用方法。
+- Builder 不支持抽象类、接口、枚举、record、匿名类和非静态内部类。
 
 ## 3. 用户与使用场景
 
@@ -88,6 +94,9 @@
 | IDEA 用户 | 选择 FLUENT setter 风格 | 生成 `xxx(...)`，不生成 `setXxx` |
 | IDEA 用户 | 已有简单 setter 刷新 | 按当前风格转换 |
 | IDEA 用户 | 复杂或重写 setter 刷新 | 保持原样 |
+| IDEA 用户 | 在 Java 类中点击生成 Builder | 生成静态内部 Builder 和 `builder()` |
+| IDEA 用户 | 字段增加/删除后再次点击 | Builder 字段、方法、构造器和 `build()` 同步 |
+| IDEA 用户 | 类中已有非 jassist Builder | 不覆盖，提示用户 |
 | 插件开发者 | 执行构建命令 | 得到可分发的插件 ZIP 包 |
 
 ## 4. 功能需求
@@ -315,6 +324,30 @@
   - [ ] 连续刷新两次结果稳定。
   - [ ] FLUENT/CHAINED 可能影响 JavaBeans 框架兼容性，设置页需给出说明。
 
+### REQ-017 Builder 生成与刷新
+
+- 优先级：高
+- 描述：在 Java 类右键菜单中提供 `jassist: 生成 Builder`，生成静态内部 Builder，并在字段变化后刷新。
+- 验收标准：
+  - [ ] 菜单项仅在 Java 文件、光标位于支持的类内部时显示。
+  - [ ] 支持普通类；接口、注解、枚举、record、匿名类、抽象类和非静态内部类中隐藏。
+  - [ ] 当前类没有非静态字段时菜单可见但置灰。
+  - [ ] 生成 `public static final class Builder` 静态内部类。
+  - [ ] 在外层类生成 `public static Builder builder()`，返回新 Builder。
+  - [ ] Builder 为每个非静态字段生成私有字段和 fluent 方法。
+  - [ ] Builder fluent 方法返回 `Builder`，方法体赋值后返回 `this`。
+  - [ ] Builder 生成 `public 当前类 build()`，按字段顺序调用全参构造器。
+  - [ ] 已存在类型和顺序完全匹配的构造器时直接复用，不重复生成。
+  - [ ] 不存在匹配构造器时，生成一个 protected 全参构造器。
+  - [ ] 已存在 jassist 生成/简单赋值全参构造器时，刷新时原地更新参数和赋值。
+  - [ ] 字段新增/删除/类型变化后，Builder 字段、方法、`build()` 和全参构造器同步更新。
+  - [ ] 删除字段时清理对应的简单 Builder 字段/方法。
+  - [ ] 复杂 `build()` 或 Builder 方法体保持原样，不强行重写。
+  - [ ] 已存在同名字段但非 jassist 管理的 `Builder` 类时，不覆盖并提示用户。
+  - [ ] 注解模式开启时，Builder 类及生成的全参构造器添加 `@Generated("jassist")`。
+  - [ ] 连续刷新两次结果稳定，不产生重复 Builder、方法或构造器。
+  - [ ] 一次生成/刷新对应一个可撤销命令。
+
 ## 5. 非功能需求
 
 | 类别 | 要求 | 验证方式 |
@@ -394,6 +427,20 @@
 - 父类处理：有无参构造器则不加 `super`；无无参但唯一匹配时自动生成 `super(...)`；否则提示。
 - 调用方处理：签名变化且存在调用点时提示，不自动修改调用方。
 
+### 6.6 Builder
+
+- 入口：编辑器右键菜单中的 `jassist: 生成 Builder`。
+- 触发方式：在支持的 Java 类内部右键并点击菜单项。
+- 生成内容：
+  - `public static final class Builder`
+  - `public static Builder builder()`
+  - 每个非静态字段对应的 Builder 私有字段和 fluent 方法
+  - `public 当前类 build()`
+  - 必要时生成 protected 全参构造器
+- 刷新：字段、类型、构造器和 `build()` 同步更新；简单旧成员清理。
+- 已有非 jassist Builder：不覆盖，提示用户。
+- 不提供 `toBuilder`、`@Builder.Default` 和集合专用方法。
+
 ## 7. 边界与异常
 
 | 场景 | 期望行为 |
@@ -441,6 +488,11 @@
 | FLUENT 布尔字段 | 使用字段名，例如 `isActive(boolean)` |
 | Setter 名称/返回类型变化 | 操作后提示检查调用方 |
 | 字段变为 static/有初始值 | 从必需字段中移除，刷新时删除参数 |
+| Builder 已存在且非 jassist 生成 | 不覆盖，提示 |
+| Builder 字段新增/删除 | 同步 Builder 字段、方法和 `build()` |
+| Builder 字段类型变化 | 同步 Builder 字段、方法参数和构造器 |
+| Builder 复杂方法体 | 保留，不重写 |
+| 类为抽象类/非静态内部类 | 不显示 Builder 菜单 |
 | 构建机无法访问外网 | 首次构建失败并给出依赖下载错误；依赖已缓存后可离线构建 |
 
 ## 8. 依赖与约束
@@ -466,6 +518,7 @@
   - 注解模式关闭时，构造器识别依赖参数名和赋值结构，复杂多构造器场景可能需人工确认。
   - 复杂构造器删除字段时只删除明确的 `this.field = param;` 赋值，无法确定归属的语句会保留，可能需要人工处理。
   - 父类构造器仅在唯一匹配时自动生成 `super(...)`，多匹配时提示用户。
+  - 不提供 Lombok 兼容检测；与 Lombok 混用可能产生重复代码。
 
 ## 9. 验收清单
 
@@ -512,6 +565,12 @@
 - [ ] 已有简单 setter 刷新时按当前风格转换
 - [ ] 复杂、接口、`@Override` setter 不自动转换
 - [ ] setter 名称/返回类型变化时提示检查调用方
+- [ ] Java 类右键出现 `jassist: 生成 Builder`
+- [ ] 生成静态内部 Builder、`builder()`、字段方法和 `build()`
+- [ ] 优先复用匹配的全参构造器，否则生成 protected 全参构造器
+- [ ] 字段新增/删除/类型变化后 Builder 同步更新
+- [ ] 复杂 Builder 方法体保留
+- [ ] 已有非 jassist Builder 时不覆盖并提示
 - [ ] 连续点击两次结果稳定，且一次点击可一次撤销
 - [ ] `./gradlew test` 全部通过
 
@@ -548,6 +607,11 @@
 | FLUENT 命名规则 | 影响 API 风格 | | 使用字段名，不做 fluent getter |
 | 已有 setter 转换范围 | 影响兼容性 | | 仅简单 setter；复杂/接口/重写跳过 |
 | Setter 签名变化处理 | 影响调用方安全 | | 提示用户，不自动修改调用方 |
+| Builder 字段来源 | 影响生成范围 | | 所有非静态字段 |
+| Builder 构造器来源 | 影响是否改类结构 | | 优先复用匹配构造器，否则生成 protected 全参构造器 |
+| Builder 复杂方法体 | 影响代码安全 | | 保留，不强行重写 |
+| 已存在非 jassist Builder | 影响覆盖风险 | | 不覆盖，提示用户 |
+| Builder 默认高级能力 | 影响功能范围 | | 暂不生成 toBuilder/默认值/集合方法 |
 
 ## 变更记录
 
@@ -562,6 +626,7 @@
 | v1.5 | 2026-12-06 | 新增 REQ-014：设置页「恢复默认值」按钮 | jassist |
 | v1.6 | 2026-12-08 | 新增 REQ-015：必需字段构造器生成、刷新、空值检查与父类构造器匹配 | jassist |
 | v1.7 | 2026-12-08 | 新增 REQ-016：STANDARD / CHAINED / FLUENT setter 风格与简单 setter 转换 | jassist |
+| v1.8 | 2026-12-13 | 新增 REQ-017：Builder 生成、刷新、全参构造器复用与成员清理 | jassist |
 
 ## 附录 A：当前实现对照
 
@@ -583,8 +648,11 @@
 | REQ-015 构造器菜单 | `src/main/java/com/jassist/action/AddConstructorAction.java` |
 | REQ-015 构造器生成 | `src/main/java/com/jassist/constructor/ConstructorGenerator.java` |
 | REQ-016 Setter 风格 | `src/main/java/com/jassist/settings/SetterStyle.java`、`AccessorGenerator.java` |
+| REQ-017 Builder 菜单 | `src/main/java/com/jassist/action/AddBuilderAction.java` |
+| REQ-017 Builder 生成 | `src/main/java/com/jassist/builder/BuilderGenerator.java` |
 | REQ-007 ~ REQ-010 测试 | `src/test/java/com/jassist/accessor/AccessorGeneratorTest.java` |
 | REQ-012 测试 | `src/test/java/com/jassist/accessor/AccessorGeneratorTest.java` |
 | REQ-013 测试 | `src/test/java/com/jassist/accessor/AccessorGeneratorTest.java` |
 | REQ-015 测试 | `src/test/java/com/jassist/constructor/ConstructorGeneratorTest.java` |
 | REQ-016 测试 | `src/test/java/com/jassist/accessor/AccessorGeneratorTest.java` |
+| REQ-017 测试 | `src/test/java/com/jassist/builder/BuilderGeneratorTest.java` |
