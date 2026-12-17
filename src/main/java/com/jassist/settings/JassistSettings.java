@@ -46,6 +46,11 @@ public final class JassistSettings implements PersistentStateComponent<JassistSe
          * setter 生成风格：STANDARD / CHAINED / FLUENT。
          */
         public String setterStyle = "STANDARD";
+
+        /**
+         * Builder 是否生成 toBuilder()。
+         */
+        public boolean builderToBuilder = true;
     }
 
     private State state = new State();
@@ -109,6 +114,14 @@ public final class JassistSettings implements PersistentStateComponent<JassistSe
 
     public void setSetterStyle(@NotNull SetterStyle style) {
         state.setterStyle = style.name();
+    }
+
+    public boolean isBuilderToBuilder() {
+        return state.builderToBuilder;
+    }
+
+    public void setBuilderToBuilder(boolean value) {
+        state.builderToBuilder = value;
     }
 
     @Override

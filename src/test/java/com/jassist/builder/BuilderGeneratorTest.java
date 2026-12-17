@@ -147,6 +147,46 @@ public class BuilderGeneratorTest extends BasePlatformTestCase {
         assertNotNull(builder.getAnnotation(GeneratedCodeSupport.JDK9_ANNOTATION));
     }
 
+    public void testGeneratesToBuilder() {
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "    private int age;\n"
+                + "}\n");
+
+        generate(psiClass);
+
+        PsiMethod toBuilder = findMethod(psiClass, "toBuilder", 0);
+        assertNotNull(toBuilder);
+        assertEquals("Builder", toBuilder.getReturnType().getPresentableText());
+        assertTrue(toBuilder.getBody().getText().contains(".name(this.name)"));
+        assertTrue(toBuilder.getBody().getText().contains(".age(this.age)"));
+    }
+
+    public void testRefreshUpdatesToBuilder() {
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "}\n");
+        generate(psiClass);
+
+        addField(psiClass, "age", "int");
+        generate(psiClass);
+
+        PsiMethod toBuilder = findMethod(psiClass, "toBuilder", 0);
+        assertNotNull(toBuilder);
+        assertTrue(toBuilder.getBody().getText().contains(".age(this.age)"));
+    }
+
+    public void testToBuilderCanBeDisabled() {
+        JassistSettings.getInstance(getProject()).setBuilderToBuilder(false);
+        PsiClass psiClass = configureClass("public class User {\n"
+                + "    private String name;\n"
+                + "}\n");
+
+        generate(psiClass);
+
+        assertNull(findMethod(psiClass, "toBuilder", 0));
+    }
+
     private BuilderGenerator.Result generate(PsiClass psiClass) {
         BuilderGenerator.Result[] result = new BuilderGenerator.Result[1];
         EdtTestUtil.runInEdtAndWait(() -> result[0] = BuilderGenerator.generate(getProject(), psiClass));
@@ -234,7 +274,9 @@ public class BuilderGeneratorTest extends BasePlatformTestCase {
     @Override
     protected void tearDown() throws Exception {
         try {
-            JassistSettings.getInstance(getProject()).setAddGeneratedAnnotation(true);
+            JassistSettings settings = JassistSettings.getInstance(getProject());
+            settings.setAddGeneratedAnnotation(true);
+            settings.setBuilderToBuilder(true);
         } finally {
             super.tearDown();
         }

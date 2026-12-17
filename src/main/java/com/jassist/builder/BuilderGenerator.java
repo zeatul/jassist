@@ -26,6 +26,7 @@ import com.intellij.psi.PsiTypeElement;
 import com.intellij.psi.codeStyle.CodeStyleManager;
 import com.intellij.psi.codeStyle.JavaCodeStyleManager;
 import com.jassist.generated.GeneratedCodeSupport;
+import com.jassist.settings.JassistSettings;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -140,6 +141,9 @@ public final class BuilderGenerator {
         ensureBuilderFields(psiClass, builder, fields, factory);
         ensureBuilderMethods(psiClass, builder, fields, factory);
         ensureBuildMethod(project, psiClass, builder, fields, constructor, factory);
+        if (JassistSettings.getInstance(project).isBuilderToBuilder()) {
+            ensureToBuilderMethod(project, psiClass, builder, fields, factory);
+        }
         removeStaleMembers(builder, fields);
 
         GeneratedCodeSupport.markGenerated(project, builder, builder);
@@ -386,6 +390,62 @@ public final class BuilderGenerator {
             result.append(fields.get(i).getName());
         }
         return result.toString();
+    }
+
+    private static void ensureToBuilderMethod(@NotNull Project project, @NotNull PsiClass psiClass,
+                                              @NotNull PsiClass builder, @NotNull List<PsiField> fields,
+                                              @NotNull PsiElementFactory factory) {
+        PsiMethod method = findMethod(psiClass, "toBuilder", 0);
+        String bodyText = toBuilderBody(fields);
+        if (method == null) {
+            method = factory.createMethod("toBuilder", factory.createType(builder));
+            method.getModifierList().setModifierProperty(PsiModifier.PUBLIC, true);
+            PsiCodeBlock body = method.getBody();
+            if (body != null) {
+                body.add(factory.createStatementFromText(bodyText, method));
+            }
+            psiClass.add(method);
+            GeneratedCodeSupport.markGenerated(project, method, method);
+            return;
+        }
+        if (!isSimpleToBuilder(method, builder)) {
+            return;
+        }
+        PsiType builderType = factory.createType(builder);
+        PsiTypeElement returnTypeElement = method.getReturnTypeElement();
+        if (returnTypeElement != null && !builderType.equals(method.getReturnType())) {
+            returnTypeElement.replace(factory.createTypeElement(builderType));
+        }
+        PsiCodeBlock body = method.getBody();
+        if (body != null) {
+            PsiStatement[] statements = body.getStatements();
+            if (statements.length == 1) {
+                statements[0].replace(factory.createStatementFromText(bodyText, method));
+            }
+        }
+        GeneratedCodeSupport.markGenerated(project, method, method);
+    }
+
+    private static @NotNull String toBuilderBody(@NotNull List<PsiField> fields) {
+        StringBuilder result = new StringBuilder("return new Builder()");
+        for (PsiField field : fields) {
+            result.append(".").append(field.getName())
+                    .append("(this.").append(field.getName()).append(")");
+        }
+        return result.append(';').toString();
+    }
+
+    private static boolean isSimpleToBuilder(@NotNull PsiMethod method, @NotNull PsiClass builder) {
+        PsiCodeBlock body = method.getBody();
+        if (body == null) {
+            return false;
+        }
+        PsiStatement[] statements = body.getStatements();
+        return statements.length == 1
+                && statements[0] instanceof PsiReturnStatement
+                && ((PsiReturnStatement) statements[0]).getReturnValue() != null
+                && ((PsiReturnStatement) statements[0]).getReturnValue().getText().startsWith("new Builder()")
+                && builder.getName() != null;
     }
 
     private static boolean isSimpleBuilderMethod(@NotNull PsiMethod method, @NotNull PsiField field) {

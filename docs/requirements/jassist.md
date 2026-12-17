@@ -3,10 +3,10 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | REQ-DOC-001 |
-| 版本 | v1.8 |
+| 版本 | v1.9 |
 | 状态 | 已实现 |
 | 作者 | jassist |
-| 更新日期 | 2026-12-13 |
+| 更新日期 | 2026-12-14 |
 | 关联需求 | 无 |
 
 ## 1. 背景与问题
@@ -64,7 +64,7 @@
 - setter 风格转换只处理简单 setter；复杂方法体、接口方法和 `@Override` 方法保持原样。
 - 不做 fluent getter；FLUENT 仅影响 setter 命名。
 - 不提供 Lombok 兼容检测；与 Lombok 混用可能重复生成 getter/setter/构造器/日志字段。
-- Builder 只生成静态内部类，不生成 `toBuilder`、`@Builder.Default` 或集合专用方法。
+- Builder 只生成静态内部类，不生成 `@Builder.Default` 或集合专用方法。
 - Builder 不支持抽象类、接口、枚举、record、匿名类和非静态内部类。
 
 ## 3. 用户与使用场景
@@ -337,6 +337,9 @@
   - [ ] Builder 为每个非静态字段生成私有字段和 fluent 方法。
   - [ ] Builder fluent 方法返回 `Builder`，方法体赋值后返回 `this`。
   - [ ] Builder 生成 `public 当前类 build()`，按字段顺序调用全参构造器。
+  - [ ] 默认生成 `public Builder toBuilder()`，用当前对象字段初始化 Builder。
+  - [ ] 可在 `Settings > Tools > Jassist` 的「Builder」区块关闭 `toBuilder()`。
+  - [ ] 字段变化后 `toBuilder()` 的字段链同步更新。
   - [ ] 已存在类型和顺序完全匹配的构造器时直接复用，不重复生成。
   - [ ] 不存在匹配构造器时，生成一个 protected 全参构造器。
   - [ ] 已存在 jassist 生成/简单赋值全参构造器时，刷新时原地更新参数和赋值。
@@ -391,11 +394,12 @@
 ### 6.3 设置项
 
 - 入口：`Settings > Tools > Jassist`。
-- 页面结构：同一设置页内分为三个独立区块：
+- 页面结构：同一设置页内分为四个独立区块：
   - `生成访问器`：注解开关和 Setter 风格。
   - `日志变量`：静态性、变量名、日志类型和自定义类型。
   - `构造器`：空值检查。
-- 操作：页面底部提供“恢复默认值”按钮，作用于上述三个区块；点击后仅更新界面，需再点击“应用”或“确定”才持久化。
+  - `Builder`：是否生成 `toBuilder()`。
+- 操作：页面底部提供“恢复默认值”按钮，作用于上述四个区块；点击后仅更新界面，需再点击“应用”或“确定”才持久化。
 - 注解配置项：`为生成的代码添加 @Generated 注解，并使用注解识别生成代码`。
 - 默认值：开启。
 - Setter 风格默认值：STANDARD。
@@ -436,10 +440,11 @@
   - `public static Builder builder()`
   - 每个非静态字段对应的 Builder 私有字段和 fluent 方法
   - `public 当前类 build()`
+  - 默认生成 `public Builder toBuilder()`
   - 必要时生成 protected 全参构造器
-- 刷新：字段、类型、构造器和 `build()` 同步更新；简单旧成员清理。
+- 刷新：字段、类型、构造器、`build()` 和 `toBuilder()` 同步更新；简单旧成员清理。
 - 已有非 jassist Builder：不覆盖，提示用户。
-- 不提供 `toBuilder`、`@Builder.Default` 和集合专用方法。
+- 不提供 `@Builder.Default` 和集合专用方法。
 
 ## 7. 边界与异常
 
@@ -567,6 +572,8 @@
 - [ ] setter 名称/返回类型变化时提示检查调用方
 - [ ] Java 类右键出现 `jassist: 生成 Builder`
 - [ ] 生成静态内部 Builder、`builder()`、字段方法和 `build()`
+- [ ] 默认生成 `toBuilder()`，字段变化后同步更新
+- [ ] 可在设置中关闭 `toBuilder()`
 - [ ] 优先复用匹配的全参构造器，否则生成 protected 全参构造器
 - [ ] 字段新增/删除/类型变化后 Builder 同步更新
 - [ ] 复杂 Builder 方法体保留
@@ -611,7 +618,8 @@
 | Builder 构造器来源 | 影响是否改类结构 | | 优先复用匹配构造器，否则生成 protected 全参构造器 |
 | Builder 复杂方法体 | 影响代码安全 | | 保留，不强行重写 |
 | 已存在非 jassist Builder | 影响覆盖风险 | | 不覆盖，提示用户 |
-| Builder 默认高级能力 | 影响功能范围 | | 暂不生成 toBuilder/默认值/集合方法 |
+| Builder 默认高级能力 | 影响功能范围 | | 暂不生成默认值/集合方法 |
+| toBuilder 默认生成 | 影响 Builder API | | 默认生成，可在设置中关闭 |
 
 ## 变更记录
 
@@ -627,6 +635,7 @@
 | v1.6 | 2026-12-08 | 新增 REQ-015：必需字段构造器生成、刷新、空值检查与父类构造器匹配 | jassist |
 | v1.7 | 2026-12-08 | 新增 REQ-016：STANDARD / CHAINED / FLUENT setter 风格与简单 setter 转换 | jassist |
 | v1.8 | 2026-12-13 | 新增 REQ-017：Builder 生成、刷新、全参构造器复用与成员清理 | jassist |
+| v1.9 | 2026-12-14 | Builder 新增 `toBuilder()` 生成与项目级开关 | jassist |
 
 ## 附录 A：当前实现对照
 

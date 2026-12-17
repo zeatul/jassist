@@ -47,6 +47,7 @@ public class JassistConfigurable implements Configurable {
     private JRadioButton customTypeRadio;
     private JBTextField customTypeField;
     private JBCheckBox constructorNullCheckCheckBox;
+    private JBCheckBox builderToBuilderCheckBox;
 
     public JassistConfigurable(@NotNull Project project) {
         this.project = project;
@@ -134,6 +135,11 @@ public class JassistConfigurable implements Configurable {
                         "<html>仅生成必需字段构造器：final 且无初始值的字段，以及带非空注解且无初始值的字段。<br>"
                                 + "参数顺序保留已有构造器，新字段追加到末尾。</html>"));
 
+        builderToBuilderCheckBox = new JBCheckBox("生成 toBuilder()");
+        builder.addVerticalGap(8)
+                .addComponent(new TitledSeparator("Builder"))
+                .addComponent(builderToBuilderCheckBox);
+
         JButton restoreDefaultsButton = new JButton("恢复默认值");
         restoreDefaultsButton.setToolTipText("将本页配置恢复为默认值，点击“应用”或“确定”后生效");
         restoreDefaultsButton.addActionListener(e -> restoreDefaults());
@@ -171,6 +177,10 @@ public class JassistConfigurable implements Configurable {
                 && setterStyleComboBox.getSelectedItem() != settings.getSetterStyle()) {
             return true;
         }
+        if (builderToBuilderCheckBox != null
+                && builderToBuilderCheckBox.isSelected() != settings.isBuilderToBuilder()) {
+            return true;
+        }
         return !Objects.equals(selectedLoggerType(), settings.getLoggerType());
     }
 
@@ -192,6 +202,9 @@ public class JassistConfigurable implements Configurable {
         if (setterStyleComboBox != null
                 && setterStyleComboBox.getSelectedItem() instanceof SetterStyle style) {
             settings.setSetterStyle(style);
+        }
+        if (builderToBuilderCheckBox != null) {
+            settings.setBuilderToBuilder(builderToBuilderCheckBox.isSelected());
         }
         String selectedType = selectedLoggerType();
         if (!selectedType.isBlank()) {
@@ -216,6 +229,9 @@ public class JassistConfigurable implements Configurable {
         }
         if (setterStyleComboBox != null) {
             setterStyleComboBox.setSelectedItem(settings.getSetterStyle());
+        }
+        if (builderToBuilderCheckBox != null) {
+            builderToBuilderCheckBox.setSelected(settings.isBuilderToBuilder());
         }
 
         updateAvailableTypes();
@@ -248,6 +264,7 @@ public class JassistConfigurable implements Configurable {
         customTypeRadio = null;
         customTypeField = null;
         constructorNullCheckCheckBox = null;
+        builderToBuilderCheckBox = null;
     }
 
     /**
@@ -271,6 +288,9 @@ public class JassistConfigurable implements Configurable {
         }
         if (setterStyleComboBox != null) {
             setterStyleComboBox.setSelectedItem(SetterStyle.STANDARD);
+        }
+        if (builderToBuilderCheckBox != null) {
+            builderToBuilderCheckBox.setSelected(true);
         }
 
         updateAvailableTypes();

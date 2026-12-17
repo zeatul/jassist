@@ -472,6 +472,7 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
         settings.setLoggerVariableName("customLog");
         settings.setConstructorNullCheck(false);
         settings.setSetterStyle(SetterStyle.FLUENT);
+        settings.setBuilderToBuilder(false);
 
         JassistConfigurable configurable = new JassistConfigurable(getProject());
         JComponent component = configurable.createComponent();
@@ -487,6 +488,7 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
         assertEquals("customLog", settings.getLoggerVariableName());
         assertFalse(settings.isConstructorNullCheck());
         assertEquals(SetterStyle.FLUENT, settings.getSetterStyle());
+        assertFalse(settings.isBuilderToBuilder());
 
         configurable.apply();
 
@@ -495,6 +497,7 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
         assertEquals("", settings.getLoggerVariableName());
         assertTrue(settings.isConstructorNullCheck());
         assertEquals(SetterStyle.STANDARD, settings.getSetterStyle());
+        assertTrue(settings.isBuilderToBuilder());
         assertEquals(JassistSettings.DEFAULT_LOGGER_TYPE, settings.getLoggerType());
         configurable.disposeUIResources();
     }
@@ -776,6 +779,7 @@ public class AccessorGeneratorTest extends BasePlatformTestCase {
             settings.setLoggerVariableName("");
             settings.setConstructorNullCheck(true);
             settings.setSetterStyle(SetterStyle.STANDARD);
+            settings.setBuilderToBuilder(true);
         } finally {
             super.tearDown();
         }
